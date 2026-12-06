@@ -6,6 +6,7 @@
   playFlowerHover(noteIndex: number): void;
   playFlowerBloom(noteIndex: number): void;
   playFinaleChord(): void;
+  playCardFlip(): void;
   dispose(): void;
 }
 
@@ -145,6 +146,13 @@ export function createConservatoryAudio(): ConservatoryAudio {
         tone(output, note(index) / 2, start + 0.8 + step * 0.035, 3.5, 0.042, 0.34);
         tone(output, note(index) * 2, start + 0.85 + step * 0.045, 2.3, 0.012, 0.15);
       }
+    },
+    playCardFlip() {
+      if (!output || muted) return;
+      const start = output.context.currentTime + 0.01;
+      breeze(output, start);
+      tone(output, 1760, start + 0.025, 0.62, 0.012, 0.035);
+      tone(output, 2349, start + 0.07, 0.48, 0.007, 0.04);
     },
     dispose() {
       disposed = true;

@@ -685,6 +685,44 @@ body,
   color: var(--emerald);
 }
 
+.keepsake-controls {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(12, 24, 38, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(196, 228, 246, 0.2);
+  box-shadow: 0 8px 24px rgba(4, 10, 18, 0.34);
+  color: rgba(240, 238, 228, 0.88);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+.keepsake-controls span {
+  opacity: 0.42;
+}
+.keepsake-controls button {
+  border: 0;
+  padding: 4px 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.keepsake-controls button:hover {
+  color: #ffffff;
+}
+
 /* Mobile / WeChat Portrait Adaptation */
 @media (max-width: 760px) {
   .reveal-banner {
@@ -694,7 +732,7 @@ body,
   }
 
   .constellation-bar.inspecting {
-    bottom: calc(44dvh + 18px);
+    bottom: 18px;
     gap: 4px;
   }
 
@@ -702,34 +740,13 @@ body,
     display: none;
   }
 
-  .memory-drawer {
-    top: auto;
-    right: 12px;
-    left: 12px;
-    bottom: 12px;
-    width: auto;
-    transform: none;
-    animation: cardSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-
-  @keyframes cardSlideUp {
-    from {
-      opacity: 0;
-      transform: translateY(24px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .memory-card {
-    max-height: 44dvh;
-    padding: 15px 16px;
-  }
-
-  .memory-photo-frame img {
-    height: 132px;
+  .keepsake-controls {
+    bottom: 66px;
+    gap: 6px;
+    padding: 5px 12px;
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    max-width: calc(100vw - 20px);
   }
 
   .finale-body-grid {

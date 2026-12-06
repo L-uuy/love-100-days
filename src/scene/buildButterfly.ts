@@ -154,155 +154,12 @@ const GUIDE_FLIGHT_POINTS = [
 ];
 
 /**
- * Flowing 3D Satin-Silk Cloth Ribbon with real shaded surface normals, ivory-to-celadon-blue
- * silk gradient, anisotropic satin sheen, and subtle gold-thread selvedge borders.
- */
-interface SatinSilkRibbon {
-  mesh: THREE.Mesh;
-  history: THREE.Vector3[];
-  posAttr: THREE.BufferAttribute;
-  normAttr: THREE.BufferAttribute;
-  uniforms: {
-    uTime: { value: number };
-    uHover: { value: number };
-    uLit: { value: number };
-  };
-  baseHalfWidth: number;
-}
-
-function createSatinSilkRibbon(segments: number, origin: THREE.Vector3, baseHalfWidth: number): SatinSilkRibbon {
-  // 3 vertices per cross-section (left edge, slightly cambered center spine, right edge) for rich silk folds!
-  const cols = 3;
-  const vertCount = segments * cols;
-  const positions = new Float32Array(vertCount * 3);
-  const normals = new Float32Array(vertCount * 3);
-  const uvs = new Float32Array(vertCount * 2);
-  const indices: number[] = [];
-
-  for (let i = 0; i < segments; i++) {
-    const u = i / (segments - 1);
-    for (let c = 0; c < cols; c++) {
-      const idx = i * cols + c;
-      uvs[idx * 2 + 0] = u;
-      uvs[idx * 2 + 1] = c / (cols - 1);
-    }
-    if (i < segments - 1) {
-      for (let c = 0; c < cols - 1; c++) {
-        const a = i * cols + c;
-        const b = a + 1;
-        const d = a + cols;
-        const e = d + 1;
-        indices.push(a, d, b, b, d, e);
-      }
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  const posAttr = new THREE.BufferAttribute(positions, 3);
-  const normAttr = new THREE.BufferAttribute(normals, 3);
-  posAttr.setUsage(THREE.DynamicDrawUsage);
-  normAttr.setUsage(THREE.DynamicDrawUsage);
-  geo.setAttribute('position', posAttr);
-  geo.setAttribute('normal', normAttr);
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-
-  const uniforms = {
-    uTime: { value: 0 },
-    uHover: { value: 0 },
-    uLit: { value: 0 },
-  };
-
-  const mat = new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vNormalW;
-      varying vec3 vViewDir;
-      void main() {
-        vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vNormalW = normalize(mat3(modelMatrix) * normal);
-        vViewDir = normalize(cameraPosition - wp.xyz);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uHover;
-      uniform float uLit;
-      varying vec2 vUv;
-      varying vec3 vNormalW;
-      varying vec3 vViewDir;
-
-      void main() {
-        vec3 N = normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0);
-        vec3 V = normalize(vViewDir);
-        float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
-
-        // Moonlight key & warm garden lantern fill so the satin ribbon reads as real flowing silk!
-        vec3 moonDir = normalize(vec3(0.42, 0.65, -0.62));
-        vec3 lampDir = normalize(vec3(-0.45, 0.25, 0.85));
-        float moonDiff = 0.48 + 0.52 * abs(dot(N, moonDir));
-        float lampDiff = 0.25 + 0.75 * max(0.0, dot(N, lampDir));
-
-        // Anisotropic satin-silk sheen highlight catching curved ribbon folds
-        vec3 Hmoon = normalize(moonDir + V);
-        float satinSheen = pow(max(0.0, abs(dot(N, Hmoon))), 18.0) * 0.65;
-        float rimGlow = pow(1.0 - ndotv, 2.2) * 0.58;
-
-        // Couture bouquet ribbon palette: ivory-cream silk -> celadon mint -> moonlit ice cerulean
-        vec3 silkIvory = vec3(0.96, 0.94, 0.86);
-        vec3 silkMint  = vec3(0.72, 0.93, 0.84);
-        vec3 silkBlue  = vec3(0.56, 0.84, 0.99);
-        vec3 baseCol = mix(silkIvory, silkMint, smoothstep(0.05, 0.45, vUv.x));
-        baseCol = mix(baseCol, silkBlue, smoothstep(0.40, 0.92, vUv.x));
-
-        // Fine woven silk luster + delicate champagne-gold selvedge thread along both ribbon edges!
-        float across = abs(vUv.y - 0.5) * 2.0; // 0 at center, 1 at edge
-        float selvedge = smoothstep(0.80, 0.93, across) * (1.0 - smoothstep(0.95, 1.0, across));
-        float fineWeave = 0.95 + 0.05 * sin(vUv.x * 160.0 + vUv.y * 14.0);
-        vec3 goldThread = vec3(1.12, 0.92, 0.62);
-
-        vec3 col = baseCol * fineWeave * (0.52 + 0.42 * moonDiff + 0.24 * lampDiff);
-        col += vec3(0.75, 0.92, 1.08) * (satinSheen + rimGlow * 0.75);
-        col = mix(col, goldThread, selvedge * 0.72);
-
-        // Gentle luminous moonlight pulse traveling softly down the ribbon
-        float shimmer = 0.90 + 0.14 * sin(vUv.x * 12.0 - uTime * 3.1);
-        col *= shimmer * (1.0 + uHover * 0.24 + uLit * 0.10);
-
-        // Clean tapered swallowtail ribbon silhouette + soft translucent fade at tail end
-        float edgeFeather = 1.0 - smoothstep(0.92, 1.0, across);
-        float headFade = smoothstep(0.0, 0.06, vUv.x);
-        float tailFade = pow(max(0.0, 1.0 - vUv.x), 1.35);
-        float alpha = edgeFeather * headFade * tailFade * (0.82 + uHover * 0.12);
-
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-  });
-
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false;
-
-  const history = Array.from({ length: segments }, (_, i) =>
-    new THREE.Vector3(origin.x, origin.y, origin.z + i * 0.025),
-  );
-
-  return { mesh, history, posAttr, normAttr, uniforms, baseHalfWidth };
-}
-
-/**
  * Whisper-thin translucent moonlight breeze thread echoing the silk ribbon's wind current.
  */
 interface BreezeFilament {
   mesh: THREE.Mesh;
   posAttr: THREE.BufferAttribute;
-  uniforms: { uTime: { value: number }; uHover: { value: number } };
+  uniforms: { uTime: { value: number }; uHover: { value: number }; uFlow: { value: number } };
 }
 
 function createBreezeFilament(segments: number): BreezeFilament {
@@ -327,7 +184,7 @@ function createBreezeFilament(segments: number): BreezeFilament {
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
 
-  const uniforms = { uTime: { value: 0 }, uHover: { value: 0 } };
+  const uniforms = { uTime: { value: 0 }, uHover: { value: 0 }, uFlow: { value: 0 } };
   const mat = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -344,14 +201,16 @@ function createBreezeFilament(segments: number): BreezeFilament {
     fragmentShader: /* glsl */ `
       uniform float uTime;
       uniform float uHover;
+      uniform float uFlow;
       varying vec2 vUv;
       void main() {
         float across = abs(vUv.y - 0.5) * 2.0;
-        float thread = pow(max(0.0, 1.0 - across), 2.4);
-        float fade = smoothstep(0.0, 0.12, vUv.x) * pow(max(0.0, 1.0 - vUv.x), 1.8);
-        float wave = 0.72 + 0.28 * sin(vUv.x * 18.0 - uTime * 3.6);
-        vec3 col = mix(vec3(0.78, 0.95, 1.0), vec3(1.0, 0.88, 0.65), vUv.x) * wave;
-        gl_FragColor = vec4(col, thread * fade * (0.30 + uHover * 0.16));
+        float thread = pow(max(0.0, 1.0 - across), 2.8);
+        // Detached from the hero petal: fades in gently behind the leading petal and dissolves smoothly
+        float fade = smoothstep(0.08, 0.24, vUv.x) * pow(max(0.0, 1.0 - vUv.x), 1.9);
+        float wave = 0.72 + 0.28 * sin(vUv.x * 16.0 - uTime * 3.2);
+        vec3 col = mix(vec3(0.78, 0.95, 1.0), vec3(1.0, 0.89, 0.68), vUv.x) * wave;
+        gl_FragColor = vec4(col, thread * fade * (0.08 + uFlow * 0.20 + uHover * 0.03));
       }
     `,
   });
@@ -399,7 +258,7 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
   });
 
   const petalPivot = new THREE.Group();
-  const heroPetalMesh = new THREE.Mesh(createSculptedPetalGeometry(0.22, 0.086), heroPetalMat);
+  const heroPetalMesh = new THREE.Mesh(createSculptedPetalGeometry(0.135, 0.056), heroPetalMat);
   petalPivot.add(heroPetalMesh);
   actor.add(petalPivot);
 
@@ -417,23 +276,23 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
   actor.add(petalAura);
 
   // =========================================================================
-  // 2. TWO SMALLER COMPANION BOUQUET PETALS DANCING IN THE RIBBON WAKE
+  // 2. FIVE STAGGERED COMPANION BOUQUET PETALS DANCING IN THE BREEZE WAKE
   // =========================================================================
-  const compPetalGeo = createSculptedPetalGeometry(0.12, 0.048);
-  const compMatMint = heroPetalMat.clone();
-  compMatMint.color.setHex(0xd8f5e4);
-  compMatMint.emissive.setHex(0x9beed0);
-  compMatMint.emissiveIntensity = 0.34;
-  const compMatBlue = heroPetalMat.clone();
-  compMatBlue.color.setHex(0xdaf0ff);
-  compMatBlue.emissive.setHex(0x88d4ff);
-  compMatBlue.emissiveIntensity = 0.36;
+  const makeCompanionMat = (tintHex: number, emissiveHex: number, emissiveInt: number) => {
+    const m = heroPetalMat.clone();
+    m.color.setHex(tintHex);
+    m.emissive.setHex(emissiveHex);
+    m.emissiveIntensity = emissiveInt;
+    return m;
+  };
 
   const companionPetals = [
-    { mesh: new THREE.Mesh(compPetalGeo, compMatMint), histIdx: 13, offsetAngle: 0.6, offsetRad: 0.11, spinSpeed: 1.5 },
-    { mesh: new THREE.Mesh(compPetalGeo, compMatBlue), histIdx: 26, offsetAngle: 3.7, offsetRad: 0.14, spinSpeed: -1.25 },
+    { mesh: new THREE.Mesh(createSculptedPetalGeometry(0.108, 0.042), makeCompanionMat(0xdbf0ff, 0x86cfff, 0.34)), histIdx: 7, offsetAngle: 0.6, offsetRad: 0.12, spinSpeed: 1.45, liftPhase: 0.4 },
+    { mesh: new THREE.Mesh(createSculptedPetalGeometry(0.092, 0.036), makeCompanionMat(0xd9f5e3, 0x98ebc8, 0.32)), histIdx: 15, offsetAngle: 2.1, offsetRad: 0.15, spinSpeed: -1.18, liftPhase: 1.8 },
+    { mesh: new THREE.Mesh(createSculptedPetalGeometry(0.082, 0.032), makeCompanionMat(0xf5f7ec, 0xcbe8ff, 0.30)), histIdx: 24, offsetAngle: 3.7, offsetRad: 0.18, spinSpeed: 1.05, liftPhase: 3.1 },
+    { mesh: new THREE.Mesh(createSculptedPetalGeometry(0.072, 0.029), makeCompanionMat(0xd4f6ee, 0x8ce5d4, 0.32)), histIdx: 34, offsetAngle: 5.0, offsetRad: 0.14, spinSpeed: -1.35, liftPhase: 4.5 },
+    { mesh: new THREE.Mesh(createSculptedPetalGeometry(0.098, 0.038), makeCompanionMat(0xe0eeff, 0x9ac8f8, 0.30)), histIdx: 44, offsetAngle: 4.2, offsetRad: 0.20, spinSpeed: 0.88, liftPhase: 5.6 },
   ];
-  companionPetals[1].mesh.scale.setScalar(0.82);
   companionPetals.forEach((cp) => {
     cp.mesh.position.copy(GUIDE_FLIGHT_POINTS[0]);
     root.add(cp.mesh);
@@ -443,13 +302,13 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
   // 3. FLOWING 3D SATIN-SILK BOUQUET RIBBON + WHISPER BREEZE FILAMENT
   // =========================================================================
   const RIBBON_SEGMENTS = 56;
-  const satinRibbon = createSatinSilkRibbon(RIBBON_SEGMENTS, GUIDE_FLIGHT_POINTS[0], 0.046);
   const breezeFilament = createBreezeFilament(RIBBON_SEGMENTS);
-  root.add(satinRibbon.mesh, breezeFilament.mesh);
+  const breezeFilamentB = createBreezeFilament(RIBBON_SEGMENTS);
+  root.add(breezeFilament.mesh, breezeFilamentB.mesh);
 
   // Generous invisible hit sphere for effortless desktop & mobile tapping
   const hitMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.58, 12, 10),
+    new THREE.SphereGeometry(0.56, 12, 10),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
   hitMesh.userData.interactiveId = 'butterfly';
@@ -459,7 +318,7 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
   // =========================================================================
   // 4. RESTRAINED MOONLIT DEW & POLLEN MOTES SHEDDING OFF THE SILK RIBBON
   // =========================================================================
-  const TRAIL_COUNT = 38;
+  const TRAIL_COUNT = 28;
   const trailPos = new Float32Array(TRAIL_COUNT * 3);
   const trailCol = new Float32Array(TRAIL_COUNT * 4);
   const trailAge = new Float32Array(TRAIL_COUNT);
@@ -488,7 +347,7 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
   trailMat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <logdepthbuf_vertex>',
-      'gl_PointSize = min(gl_PointSize, 6.5);\n#include <logdepthbuf_vertex>',
+      'gl_PointSize = min(gl_PointSize, 5.5);\n#include <logdepthbuf_vertex>',
     );
   };
   const trailPoints = new THREE.Points(trailGeo, trailMat);
@@ -500,7 +359,10 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
   let ribbonAccum = 0;
   let hovered = false;
   let hoverBlend = 0;
-  let flowerTarget: THREE.Vector3 | null = null;
+  let inspectFade = 1;
+  let flowBlend = 0;
+  const flowerTarget = new THREE.Vector3();
+  let hasFlowerTarget = false;
   let lastStage: SceneStage = 'outside';
 
   const desiredPos = new THREE.Vector3().copy(GUIDE_FLIGHT_POINTS[0]);
@@ -509,173 +371,96 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
   const lookMatrix = new THREE.Matrix4();
   const targetQuat = new THREE.Quaternion();
   const upRef = new THREE.Vector3(0, 1, 0);
-  const altRef = new THREE.Vector3(1, 0, 0);
   const zeroVec = new THREE.Vector3();
 
   const tangentVec = new THREE.Vector3();
   const sideVec = new THREE.Vector3();
-  const binormVec = new THREE.Vector3();
-  const widthAxis = new THREE.Vector3();
-  const normalAxis = new THREE.Vector3();
-  const spinePt = new THREE.Vector3();
+  const trailPalette = [new THREE.Color(0xfff1cc), new THREE.Color(0xbceeff), new THREE.Color(0xc5f5df)];
 
-  const trailPalette = [
-    new THREE.Color(0xfff1cc), // warm champagne silk glint
-    new THREE.Color(0xbceeff), // moonlight porcelain blue
-    new THREE.Color(0xc5f5df), // tender celadon mint
-  ];
-
+  const breezeHistory = Array.from({ length: RIBBON_SEGMENTS }, (_, i) =>
+    new THREE.Vector3(GUIDE_FLIGHT_POINTS[0].x, GUIDE_FLIGHT_POINTS[0].y, GUIDE_FLIGHT_POINTS[0].z + i * 0.025),
+  );
   const resetRibbonHistory = (origin: THREE.Vector3) => {
-    const h = satinRibbon.history;
-    for (let i = 0; i < h.length; i++) {
-      h[i].set(
-        origin.x + Math.sin(i * 0.22) * 0.08,
-        origin.y - i * 0.004,
-        origin.z + i * 0.028,
-      );
+    for (let i = 0; i < breezeHistory.length; i++) {
+      breezeHistory[i].set(origin.x, origin.y - i * 0.003, origin.z + i * 0.028);
     }
   };
   resetRibbonHistory(GUIDE_FLIGHT_POINTS[0]);
-
-  const updateSilkRibbons = (
-    headPos: THREE.Vector3,
-    elapsed: number,
-    dt: number,
-    isMovingFast: boolean,
-    pushStep: boolean,
-  ) => {
-    const h = satinRibbon.history;
-    const count = h.length;
-
-    if (pushStep) {
-      for (let i = count - 1; i > 0; i--) {
-        h[i].copy(h[i - 1]);
-      }
-    }
-    h[0].copy(headPos);
-
-    // Gentle night-garden wind current billowing the silk ribbon softly behind the floating petal
-    const windDrift = isMovingFast ? 0.14 : 0.48;
-    for (let i = 1; i < count; i++) {
-      const u = i / (count - 1);
-      h[i].x += Math.sin(elapsed * 1.55 - u * 5.2) * windDrift * u * dt;
-      h[i].y += (0.06 + 0.18 * Math.cos(elapsed * 1.9 - u * 4.4)) * windDrift * u * dt;
-      if (!isMovingFast) {
-        h[i].z += 0.34 * u * windDrift * dt;
-      }
-    }
-
-    const posArr = satinRibbon.posAttr.array as Float32Array;
-    const normArr = satinRibbon.normAttr.array as Float32Array;
-    const filArr = breezeFilament.posAttr.array as Float32Array;
-
+  const updateSilkRibbons = (headPos: THREE.Vector3, elapsed: number, dt: number, isMovingFast: boolean, pushStep: boolean) => {
+    if (pushStep) for (let i = breezeHistory.length - 1; i > 0; i--) breezeHistory[i].copy(breezeHistory[i - 1]);
+    breezeHistory[0].copy(headPos);
+    const positions = breezeFilament.posAttr.array as Float32Array;
+    const positionsB = breezeFilamentB.posAttr.array as Float32Array;
+    const count = breezeHistory.length;
+    const drift = isMovingFast ? 0.12 : 0.34;
     for (let i = 0; i < count; i++) {
       const u = i / (count - 1);
-      const prev = h[Math.max(0, i - 1)];
-      const next = h[Math.min(count - 1, i + 1)];
-      tangentVec.subVectors(prev, next);
-      if (tangentVec.lengthSq() < 1e-6) {
-        tangentVec.set(0, 0, -1);
-      } else {
-        tangentVec.normalize();
+      const point = breezeHistory[i];
+      if (i > 0) {
+        point.x += Math.sin(elapsed * 1.5 - u * 5.1) * drift * u * dt;
+        point.y += Math.cos(elapsed * 1.7 - u * 4.3) * drift * u * dt;
       }
+      const previous = breezeHistory[Math.max(0, i - 1)];
+      const next = breezeHistory[Math.min(count - 1, i + 1)];
+      tangentVec.subVectors(previous, next);
+      if (tangentVec.lengthSq() < 1e-6) tangentVec.set(0, 0, -1);
+      else tangentVec.normalize();
+      sideVec.set(-tangentVec.z, 0, tangentVec.x);
+      if (sideVec.lengthSq() < 1e-6) sideVec.set(1, 0, 0);
+      else sideVec.normalize();
+      const halfWidth = 0.011 * (1 - u * 0.80) * (1 + flowBlend * 0.55);
+      // Offset the two sheer wind wisps slightly outward in a lazy spiral so neither glues onto the petal
+      const spiralA = u * 5.2 - elapsed * 1.9;
+      const offA = 0.055 * Math.sin(Math.min(1, u * 1.15) * Math.PI);
+      const ax = point.x + sideVec.x * Math.cos(spiralA) * offA;
+      const ay = point.y + Math.sin(spiralA) * offA * 0.55;
+      const az = point.z + sideVec.z * Math.cos(spiralA) * offA;
+      const offset = i * 6;
+      positions[offset] = ax - sideVec.x * halfWidth;
+      positions[offset + 1] = ay - sideVec.y * halfWidth;
+      positions[offset + 2] = az - sideVec.z * halfWidth;
+      positions[offset + 3] = ax + sideVec.x * halfWidth;
+      positions[offset + 4] = ay + sideVec.y * halfWidth;
+      positions[offset + 5] = az + sideVec.z * halfWidth;
 
-      const ref = Math.abs(tangentVec.y) < 0.92 ? upRef : altRef;
-      sideVec.crossVectors(tangentVec, ref).normalize();
-      binormVec.crossVectors(tangentVec, sideVec).normalize();
-
-      // Organic S-wave silk billow along the trailing cloth
-      const waveAmp = 0.045 * Math.sin(Math.min(1, u * 1.2) * Math.PI);
-      const wavePhase = u * 7.2 - elapsed * 2.4;
-      spinePt
-        .copy(h[i])
-        .addScaledVector(sideVec, Math.sin(wavePhase) * waveAmp)
-        .addScaledVector(binormVec, Math.cos(wavePhase * 0.85) * waveAmp * 0.55);
-
-      // Slow graceful ribbon twist so both satin surfaces catch moonlight & warm lanterns
-      const twist = u * 4.2 - elapsed * 1.15;
-      const ct = Math.cos(twist);
-      const st = Math.sin(twist);
-      widthAxis.set(
-        sideVec.x * ct + binormVec.x * st,
-        sideVec.y * ct + binormVec.y * st,
-        sideVec.z * ct + binormVec.z * st,
-      );
-      normalAxis.set(
-        -sideVec.x * st + binormVec.x * ct,
-        -sideVec.y * st + binormVec.y * ct,
-        -sideVec.z * st + binormVec.z * ct,
-      );
-
-      // Smooth couture ribbon taper (slim attachment behind petal -> full silky waist -> graceful taper at tail)
-      const headOpen = 0.28 + 0.72 * Math.min(1, u * 6.5);
-      const tailTaper = 1.0 - Math.pow(u, 1.45) * 0.78;
-      const halfW = satinRibbon.baseHalfWidth * headOpen * tailTaper;
-      const camber = halfW * 0.22; // gentle curved cloth cross-section
-
-      // 3 vertices across ribbon width: left edge (-1), raised cambered spine (0), right edge (+1)
-      const baseV = i * 9;
-      // Left edge
-      posArr[baseV + 0] = spinePt.x - widthAxis.x * halfW;
-      posArr[baseV + 1] = spinePt.y - widthAxis.y * halfW;
-      posArr[baseV + 2] = spinePt.z - widthAxis.z * halfW;
-      normArr[baseV + 0] = normalAxis.x - widthAxis.x * 0.24;
-      normArr[baseV + 1] = normalAxis.y - widthAxis.y * 0.24;
-      normArr[baseV + 2] = normalAxis.z - widthAxis.z * 0.24;
-      // Center spine
-      posArr[baseV + 3] = spinePt.x + normalAxis.x * camber;
-      posArr[baseV + 4] = spinePt.y + normalAxis.y * camber;
-      posArr[baseV + 5] = spinePt.z + normalAxis.z * camber;
-      normArr[baseV + 3] = normalAxis.x;
-      normArr[baseV + 4] = normalAxis.y;
-      normArr[baseV + 5] = normalAxis.z;
-      // Right edge
-      posArr[baseV + 6] = spinePt.x + widthAxis.x * halfW;
-      posArr[baseV + 7] = spinePt.y + widthAxis.y * halfW;
-      posArr[baseV + 8] = spinePt.z + widthAxis.z * halfW;
-      normArr[baseV + 6] = normalAxis.x + widthAxis.x * 0.24;
-      normArr[baseV + 7] = normalAxis.y + widthAxis.y * 0.24;
-      normArr[baseV + 8] = normalAxis.z + widthAxis.z * 0.24;
-
-      // Companion gossamer breeze filament offsetting gently around the silk ribbon
-      const fPhase = u * 9.0 - elapsed * 2.8 + 1.8;
-      const fRad = 0.068 * Math.sin(Math.min(1, u * 1.1) * Math.PI);
-      const fx = h[i].x + (sideVec.x * Math.cos(fPhase) + binormVec.x * Math.sin(fPhase)) * fRad;
-      const fy = h[i].y + (sideVec.y * Math.cos(fPhase) + binormVec.y * Math.sin(fPhase)) * fRad;
-      const fz = h[i].z + (sideVec.z * Math.cos(fPhase) + binormVec.z * Math.sin(fPhase)) * fRad;
-      const fw = 0.015 * (1.0 - u * 0.85);
-      const fb = i * 6;
-      filArr[fb + 0] = fx - widthAxis.x * fw;
-      filArr[fb + 1] = fy - widthAxis.y * fw;
-      filArr[fb + 2] = fz - widthAxis.z * fw;
-      filArr[fb + 3] = fx + widthAxis.x * fw;
-      filArr[fb + 4] = fy + widthAxis.y * fw;
-      filArr[fb + 5] = fz + widthAxis.z * fw;
+      const spiralB = u * 4.6 - elapsed * 1.6 + 2.4;
+      const offB = 0.082 * Math.sin(Math.min(1, u * 1.1) * Math.PI);
+      const bx = point.x + sideVec.x * Math.cos(spiralB) * offB;
+      const by = point.y + 0.022 + Math.sin(spiralB) * offB * 0.62;
+      const bz = point.z + sideVec.z * Math.cos(spiralB) * offB;
+      const halfWidthB = halfWidth * 0.88;
+      positionsB[offset] = bx - sideVec.x * halfWidthB;
+      positionsB[offset + 1] = by - sideVec.y * halfWidthB;
+      positionsB[offset + 2] = bz - sideVec.z * halfWidthB;
+      positionsB[offset + 3] = bx + sideVec.x * halfWidthB;
+      positionsB[offset + 4] = by + sideVec.y * halfWidthB;
+      positionsB[offset + 5] = bz + sideVec.z * halfWidthB;
     }
-
-    satinRibbon.posAttr.needsUpdate = true;
-    satinRibbon.normAttr.needsUpdate = true;
     breezeFilament.posAttr.needsUpdate = true;
-    satinRibbon.uniforms.uTime.value = elapsed;
-    satinRibbon.uniforms.uHover.value = hoverBlend;
+    breezeFilamentB.posAttr.needsUpdate = true;
     breezeFilament.uniforms.uTime.value = elapsed;
     breezeFilament.uniforms.uHover.value = hoverBlend;
-
-    // Position the 2 companion sculpted petals dancing lightly in the ribbon's breeze wake
-    companionPetals.forEach((cp, idx) => {
-      const anchor = h[Math.min(count - 1, cp.histIdx)];
-      const ang = elapsed * cp.spinSpeed + cp.offsetAngle;
-      cp.mesh.position.set(
-        anchor.x + Math.cos(ang) * cp.offsetRad,
-        anchor.y + Math.sin(ang * 1.3 + idx) * (cp.offsetRad * 0.65),
-        anchor.z + Math.sin(ang) * cp.offsetRad,
+    breezeFilament.uniforms.uFlow.value = flowBlend * inspectFade;
+    breezeFilamentB.uniforms.uTime.value = elapsed + 0.7;
+    breezeFilamentB.uniforms.uHover.value = hoverBlend;
+    breezeFilamentB.uniforms.uFlow.value = flowBlend * inspectFade;
+    for (let i = 0; i < companionPetals.length; i++) {
+      const petal = companionPetals[i];
+      const anchor = breezeHistory[Math.min(count - 1, petal.histIdx)];
+      const angle = elapsed * petal.spinSpeed + petal.offsetAngle;
+      const dispersion = THREE.MathUtils.lerp(1.32, 0.78, flowBlend);
+      const thermalLift = Math.sin(elapsed * 0.95 + petal.liftPhase) * 0.045;
+      petal.mesh.position.set(
+        anchor.x + Math.cos(angle) * petal.offsetRad * dispersion,
+        anchor.y + Math.sin(angle * 1.25 + i) * petal.offsetRad * 0.58 + thermalLift,
+        anchor.z + Math.sin(angle) * petal.offsetRad * dispersion,
       );
-      cp.mesh.rotation.set(
-        Math.sin(elapsed * 1.8 + idx * 2.1) * 0.65,
-        elapsed * cp.spinSpeed * 0.85 + idx,
-        Math.cos(elapsed * 2.2 + idx) * 0.55,
+      petal.mesh.rotation.set(
+        Math.sin(elapsed * 1.65 + petal.liftPhase) * 0.58,
+        elapsed * petal.spinSpeed * 0.82 + i,
+        Math.cos(elapsed * 1.95 + petal.liftPhase) * 0.52,
       );
-    });
+    }
   };
 
   const spawnTrailMote = (origin: THREE.Vector3) => {
@@ -702,7 +487,8 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
       hovered = val;
     },
     setFlowerTarget(worldPos: THREE.Vector3 | null) {
-      flowerTarget = worldPos ? worldPos.clone() : null;
+      hasFlowerTarget = worldPos !== null;
+      if (worldPos) flowerTarget.copy(worldPos);
     },
     getWorldPosition(target: THREE.Vector3) {
       return actor.getWorldPosition(target);
@@ -731,14 +517,14 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
         );
         moveDamp = 5.0;
       } else if (stage === 'entering') {
-        // Sweep gracefully ahead of the camera along the S-curve path, trailing a flowing satin ribbon!
+        // Sweep gracefully ahead of the camera along the S-curve path, trailing a light petal slipstream.
         const leadU = THREE.MathUtils.clamp(journeyProgress * 0.92 + 0.08, 0, 1);
         guideCurve.getPoint(leadU, desiredPos);
         const weaveFade = 1 - THREE.MathUtils.smoothstep(journeyProgress, 0.82, 1.0);
         desiredPos.x += Math.sin(elapsed * 2.55) * 0.24 * weaveFade;
         desiredPos.y += Math.cos(elapsed * 3.1) * 0.12 * weaveFade;
         moveDamp = 7.4;
-      } else if (flowerTarget) {
+      } else if (hasFlowerTarget) {
         // Drift softly beside whichever memory flower is hovered or inspected
         desiredPos.set(
           flowerTarget.x + Math.cos(elapsed * 1.32) * 0.34,
@@ -758,6 +544,7 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
         );
         moveDamp = 2.8;
       }
+      if (stage === 'inspecting') desiredPos.y += 0.55;
 
       const blend = THREE.MathUtils.damp(0, 1, moveDamp, dt);
       actor.position.lerp(desiredPos, blend);
@@ -774,24 +561,30 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
 
       // Delicate aerodynamic petal sway, roll & subtle moonlight luminescence
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.4);
+      inspectFade = THREE.MathUtils.damp(inspectFade, stage === 'inspecting' ? 0.24 : 1.0, 4.5, dt);
+      flowBlend = THREE.MathUtils.damp(flowBlend, stage === 'entering' ? 1.0 : 0.0, 3.6, dt);
       petalPivot.rotation.set(
         0.18 + Math.sin(elapsed * 2.2) * 0.22,
         Math.sin(elapsed * 1.4) * 0.18,
         Math.cos(elapsed * 1.95) * 0.34,
       );
       petalPivot.scale.setScalar(1.0 + hoverBlend * 0.16 + pulse * 0.04);
-      heroPetalMat.emissiveIntensity = 0.38 + hoverBlend * 0.24 + litRatio * 0.12 + pulse * 0.06;
-      petalAura.scale.setScalar(0.42 + hoverBlend * 0.16 + pulse * 0.05);
-      petalAuraMat.opacity = 0.24 + hoverBlend * 0.20 + pulse * 0.05;
-      satinRibbon.uniforms.uLit.value = litRatio;
+      heroPetalMat.opacity = 0.96 * inspectFade;
+      petalAuraMat.opacity = (0.22 + hoverBlend * 0.18 + pulse * 0.04) * inspectFade;
+      heroPetalMat.emissiveIntensity = Math.min(0.44, 0.32 + hoverBlend * 0.10 + litRatio * 0.06 + pulse * 0.03) * inspectFade;
+      petalAura.scale.setScalar(0.36 + hoverBlend * 0.14 + pulse * 0.04);
 
-      // Update flowing 3D satin-silk ribbon & companion petals (~40 Hz spine sampling)
+      // Update the feathered breeze current and companion petals at a stable sampling cadence.
       ribbonAccum += dt;
       const pushRibbon = ribbonAccum >= 0.024;
       if (pushRibbon) ribbonAccum %= 0.024;
       updateSilkRibbons(actor.position, elapsed, dt, stage === 'entering', pushRibbon);
+      for (const cp of companionPetals) {
+        const mat = cp.mesh.material as THREE.MeshPhysicalMaterial;
+        mat.opacity = inspectFade;
+      }
 
-      // Spawn subtle moonlit dew motes shedding softly off the ribbon
+      // Spawn subtle moonlit dew motes shedding softly off the petal slipstream.
       const spawnInterval = stage === 'entering' ? 0.085 : 0.14;
       trailAccum += dt;
       while (trailAccum >= spawnInterval) {

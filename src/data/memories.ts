@@ -11,7 +11,7 @@ export const COUPLE_CONFIG: CoupleConfig = {
   herName: '最喜欢的你',
   myName: '一直陪着你的我',
   conservatoryTitle: '第 100 天的秘密花海',
-  outsidePrompt: '轻触丝带花瓣 · 循着微风走进去',
+  outsidePrompt: '轻触微风花瓣 · 循着花香走进去',
   revealWhisper: '穿过整片花海，终于找到为你留住的第 100 天',
   finaleQuote: '你说想让花留得久一点，所以我把你第一次收到的这束花，种进了永远不会凋谢的第 100 天。',
   finaleLetterTitle: '写给第一百天的你',

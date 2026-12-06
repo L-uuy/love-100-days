@@ -11,7 +11,7 @@ export type FlowerId =
 
 export type PropId = 'watering-can' | 'music-box';
 
-export type InteractiveId = FlowerId | 'ribbon' | 'door' | 'butterfly' | PropId;
+export type InteractiveId = FlowerId | 'ribbon' | 'door' | 'butterfly' | 'keepsake-card' | PropId;
 
 export type SceneStage = 'outside' | 'entering' | 'inside' | 'inspecting' | 'finale';
 

@@ -1344,12 +1344,12 @@ export function buildMonetGarden(
   root.add(sunLight);
 
   // Gentle low-angle front bounce so hero bouquet petals read richly without washing out top petals
-  const frontFill = new THREE.DirectionalLight(0xfff1dc, .20);
+  const frontFill = new THREE.DirectionalLight(0xfff1dc, .34);
   frontFill.position.set(-5.2, 2.8, 9.2);
   root.add(frontFill);
 
   // Cool cerulean twilight rim for subtle depth separation
-  const skyRim = new THREE.DirectionalLight(0x9ad3ff, .72);
+  const skyRim = new THREE.DirectionalLight(0x9ad3ff, .84);
   skyRim.position.set(-6.0, 4.6, -8.4);
   root.add(skyRim);
 
@@ -1407,8 +1407,8 @@ export function buildMonetGarden(
 
       sunLight.intensity = 1.14+r*.24;
       hemiLight.intensity = .78+r*.18;
-      frontFill.intensity = .20+r*.08;
-      skyRim.intensity = .72+r*.36;
+      frontFill.intensity = .34+r*.08;
+      skyRim.intensity = .84+r*.36;
       sanctuaryGlow.intensity = 6.2 + r*1.4;
       cupolaGlow.intensity = 1.35 + r * 1.15 + (isFinale ? 0.45 : 0);
       sunbeams.uniforms.uOpacity.value=.006+r*.004;

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConservatoryCanvas, type ConservatoryController } from './scene/ConservatoryCanvas';
-import { MemoryCard } from './components/MemoryCard';
 import { FinaleLetter } from './components/FinaleLetter';
 import { COUPLE_CONFIG, MEMORIES, MEMORY_MAP } from './data/memories';
 import type { FlowerId, InteractiveId, SceneStage } from './types';
@@ -16,6 +15,7 @@ export const App: React.FC = () => {
   const [revealBanner, setRevealBanner] = useState(false);
   const [loadProgress, setLoadProgress] = useState(0);
   const [sceneReady, setSceneReady] = useState(false);
+  const [keepsakeFlipped, setKeepsakeFlipped] = useState(false);
 
   const handleLoadProgress = useCallback((progress: number, ready: boolean) => {
     setLoadProgress(progress);
@@ -103,6 +103,7 @@ export const App: React.FC = () => {
         if (cur === 'outside') controllerRef.current?.enterConservatory();
         return;
       }
+      if (id === 'keepsake-card') return;
       if (cur !== 'inside' && cur !== 'inspecting') return;
       if (id === 'watering-can') {
         showToast('轻洒星露 · 愿这束花永远新鲜如初');
@@ -133,6 +134,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (stageRef.current === 'inspecting' && (e.code === 'Space' || e.key === 'Enter')) {
+        e.preventDefault(); controllerRef.current?.flipKeepsake(); return;
+      }
+      if (stageRef.current === 'inspecting' && e.key === 'ArrowLeft') { handleNavigateFlower(-1); return; }
+      if (stageRef.current === 'inspecting' && e.key === 'ArrowRight') { handleNavigateFlower(1); return; }
       if (e.key === 'Escape') {
         if (finaleOpen) closeFinale();
         else if (selectedFlower) closeFlower();
@@ -140,7 +146,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [finaleOpen, selectedFlower, closeFinale, closeFlower]);
+  }, [finaleOpen, selectedFlower, closeFinale, closeFlower, handleNavigateFlower]);
 
   const activeMemory = selectedFlower ? MEMORY_MAP[selectedFlower] ?? null : null;
 
@@ -148,7 +154,7 @@ export const App: React.FC = () => {
     if (!hoveredId || finaleOpen) return null;
     if (stage === 'outside') {
       if (hoveredId === 'butterfly') {
-        return { name: '月光丝带与花瓣', sub: '轻触跟随这缕来自花束的微风，寻觅藏在深处的花' };
+        return { name: '微风花瓣', sub: '循着花香，寻觅藏在深处的花' };
       }
       if (hoveredId === 'door') {
         return { name: '繁花拱门', sub: '循着弯曲花径走进去' };
@@ -162,6 +168,9 @@ export const App: React.FC = () => {
         sub: allLit ? '轻触拆开第 100 天长信' : '轻触可提前拆开第 100 天长信',
       };
     }
+    if (hoveredId === 'keepsake-card') {
+      return { name: keepsakeFlipped ? '轻触翻回相片正面' : '轻触翻看背面手写回忆', sub: activeMemory ? `${activeMemory.dayLabel} · ${activeMemory.flowerName}` : '' };
+    }
     if (hoveredId === 'watering-can') {
       return { name: '青瓷陶土洒水壶', sub: '轻触为这束花洒下微光星露' };
     }
@@ -174,7 +183,7 @@ export const App: React.FC = () => {
       name: m.flowerName,
       sub: `${m.dayLabel} · ${litFlowers.has(m.id) ? '已点亮' : '轻触点亮回忆'}`,
     };
-  }, [hoveredId, stage, canInspectBouquet, finaleOpen, allLit, litFlowers]);
+  }, [hoveredId, stage, canInspectBouquet, finaleOpen, allLit, litFlowers, keepsakeFlipped, activeMemory]);
 
   return (
     <main className="app-root">
@@ -189,6 +198,7 @@ export const App: React.FC = () => {
         onHoverChange={setHoveredId}
         onSelectInteractive={handleSelectInteractive}
         onLoadProgress={handleLoadProgress}
+        onKeepsakeFlipChange={setKeepsakeFlipped}
       />
 
       <div className={`scene-loader ${sceneReady ? 'done' : ''}`} aria-hidden={sceneReady}>
@@ -241,7 +251,7 @@ export const App: React.FC = () => {
         >
           ✦ {COUPLE_CONFIG.outsidePrompt}
         </button>
-        <p className="outside-subhint">点触飘动的丝带花瓣、繁花拱门，或轻滚鼠标沿着花径探寻</p>
+        <p className="outside-subhint">点触飘动的微风花瓣、繁花拱门，或轻滚鼠标沿着花径探寻</p>
       </div>
 
       {/* Act 2: Poetic whisper while gliding behind the drifting ribbon & petal around the floral bend */}
@@ -249,7 +259,7 @@ export const App: React.FC = () => {
         className={`journey-whisper ${stage === 'entering' ? 'visible' : ''}`}
         aria-hidden={stage !== 'entering'}
       >
-        循着一缕月光丝带与花瓣，穿过花海深处…
+        循着微风花瓣与花香，穿过花海深处…
       </div>
 
       {/* Act 3: Brief poetic reveal whisper the moment the hidden bouquet appears in the sunbeams */}
@@ -281,7 +291,7 @@ export const App: React.FC = () => {
         }`}
         aria-hidden={!canInspectBouquet}
       >
-        {allLit ? (
+        {!selectedFlower && (allLit ? (
           <button
             className="finale-trigger-link"
             disabled={!canInspectBouquet}
@@ -295,7 +305,7 @@ export const App: React.FC = () => {
             拖动环绕欣赏花束 · 轻触花朵点亮回忆，也可轻点花亭旁洒水壶与八音盒（{litFlowers.size} /{' '}
             {MEMORIES.length}）
           </div>
-        )}
+        ))}
         <div className="petal-dots" aria-label="点亮进度">
           {MEMORIES.map((m) => {
             const isLit = litFlowers.has(m.id);
@@ -316,13 +326,15 @@ export const App: React.FC = () => {
         </div>
       </div>
 
-      <MemoryCard
-        memory={activeMemory}
-        litCount={litFlowers.size}
-        totalCount={MEMORIES.length}
-        onClose={closeFlower}
-        onNavigate={handleNavigateFlower}
-      />
+      {stage === 'inspecting' && selectedFlower && (
+        <div className="keepsake-controls">
+          <button onClick={() => handleNavigateFlower(-1)}>← 上一朵</button><span>·</span>
+          <button onClick={() => controllerRef.current?.flipKeepsake()}>
+            {keepsakeFlipped ? '轻触相片翻回正面' : '轻触相片翻转背面'}
+          </button><span>·</span><button onClick={() => handleNavigateFlower(1)}>下一朵 →</button><span>·</span>
+          <button onClick={closeFlower}>收起</button>
+        </div>
+      )}
 
       <FinaleLetter open={finaleOpen} onClose={closeFinale} />
     </main>

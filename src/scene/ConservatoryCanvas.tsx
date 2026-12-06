@@ -8,12 +8,13 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildMonetGarden } from './buildMonetGarden';
 import { buildGuidingButterfly } from './buildButterfly';
+import { buildMemoryKeepsake } from './buildMemoryKeepsake';
 import { buildBlenderBouquet } from './loadBlenderBouquet';
 import { buildParticles } from './buildParticles';
 import { createCameraRig } from '../engine/cameraRig';
 import { createInteractionController } from '../engine/interaction';
 import { createConservatoryAudio } from '../engine/audio';
-import { MEMORY_MAP } from '../data/memories';
+import { MEMORIES, MEMORY_MAP } from '../data/memories';
 import type { FlowerId, InteractiveId, SceneStage } from '../types';
 
 export interface ConservatoryController {
@@ -22,6 +23,7 @@ export interface ConservatoryController {
   focusFlower: (id: FlowerId) => void;
   resetView: () => void;
   enterFinaleView: () => void;
+  flipKeepsake: () => void;
 }
 
 interface ConservatoryCanvasProps {
@@ -35,6 +37,7 @@ interface ConservatoryCanvasProps {
   onHoverChange: (id: InteractiveId | null) => void;
   onSelectInteractive: (id: InteractiveId) => void;
   onLoadProgress?: (progress: number, ready: boolean) => void;
+  onKeepsakeFlipChange?: (flipped: boolean) => void;
 }
 
 export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
@@ -48,6 +51,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
   onHoverChange,
   onSelectInteractive,
   onLoadProgress,
+  onKeepsakeFlipChange,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
 
@@ -61,6 +65,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     onHoverChange,
     onSelectInteractive,
     onLoadProgress,
+    onKeepsakeFlipChange,
   });
 
   stageRef.current = stage;
@@ -72,6 +77,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     onHoverChange,
     onSelectInteractive,
     onLoadProgress,
+    onKeepsakeFlipChange,
   };
 
   const audioRef = useRef<ReturnType<typeof createConservatoryAudio> | null>(null);
@@ -183,6 +189,11 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     let bouquetPrewarmFrames = 0;
     const garden = buildMonetGarden(lifetime.signal, fog.color, requestShadowBake, reportAsset);
     const butterfly = buildGuidingButterfly();
+    const keepsake = buildMemoryKeepsake(renderer.capabilities.getMaxAnisotropy());
+    scene.add(keepsake.root);
+    void document.fonts?.ready.then(() => {
+      if (!lifetime.signal.aborted) keepsake.refreshFonts();
+    });
     const bouquet = buildBlenderBouquet(
       './models/bouquet.glb',
       lifetime.signal,
@@ -219,6 +230,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       audio.playDoorEnter();
       callbacksRef.current.onStageChange('entering');
       cameraRig.startEntering(() => {
+        keepsake.dismiss();
         callbacksRef.current.onStageChange('inside');
         callbacksRef.current.onRevealArrived();
       });
@@ -227,6 +239,8 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     const doReplayJourney = () => {
       audio.unlock();
       audio.playDoorEnter();
+      keepsake.dismiss();
+      callbacksRef.current.onKeepsakeFlipChange?.(false);
       callbacksRef.current.onStageChange('entering');
       cameraRig.replayFromMeadow(() => {
         callbacksRef.current.onStageChange('inside');
@@ -260,6 +274,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         hovered !== 'butterfly' &&
         hovered !== 'watering-can' &&
         hovered !== 'music-box' &&
+        hovered !== 'keepsake-card' &&
         bouquet.anchors.has(hovered)
       ) {
         const pos = bouquet.anchors.get(hovered)!.getWorldPosition(focusVec);
@@ -274,17 +289,24 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       const anchor = bouquet.anchors.get(id);
       if (!anchor) return;
       const pos = anchor.getWorldPosition(focusVec);
+      const mem = MEMORY_MAP[id];
+      const memIndex = MEMORIES.findIndex((m) => m.id === id);
+      if (mem) keepsake.openMemory(mem, pos, Math.max(0, memIndex), MEMORIES.length);
+      callbacksRef.current.onKeepsakeFlipChange?.(false);
       cameraRig.focusAnchor(pos, anchor.focusOffset);
       particles.burstAt(pos, anchor.accentHex);
-      const mem = MEMORY_MAP[id];
       audio.playFlowerBloom(mem ? mem.noteIndex : 0);
     };
 
     const doResetView = () => {
+      keepsake.dismiss();
+      callbacksRef.current.onKeepsakeFlipChange?.(false);
       cameraRig.resetToBouquet();
     };
 
     const doEnterFinale = () => {
+      keepsake.dismiss();
+      callbacksRef.current.onKeepsakeFlipChange?.(false);
       audio.unlock();
       audio.playFinaleChord();
       cameraRig.setStage('finale');
@@ -301,6 +323,12 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       focusFlower: doFocusFlower,
       resetView: doResetView,
       enterFinaleView: doEnterFinale,
+      flipKeepsake: () => {
+        audio.unlock();
+        const flipped = keepsake.toggleFlip();
+        audio.playCardFlip();
+        callbacksRef.current.onKeepsakeFlipChange?.(flipped);
+      },
     };
 
     const interaction = createInteractionController({
@@ -310,7 +338,10 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       getDoorMeshes: () => [butterfly.hitMesh, ...garden.doorHitMeshes],
       getBouquetMeshes: () => bouquet.hitMeshes,
       getPropMeshes: () => garden.propHitMeshes,
+      getKeepsakeMeshes: () => keepsake.root.visible ? keepsake.hitMeshes : [],
+      onPointerNdc: (x, y) => keepsake.setCardHover(true, x, y),
       onHoverChange: (id) => {
+        keepsake.setCardHover(id === 'keepsake-card');
         hoveredRef.current = id;
         syncAnchorStates();
         callbacksRef.current.onHoverChange(id);
@@ -328,6 +359,12 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       },
       onSelect: (id) => {
         audio.unlock();
+        if (id === 'keepsake-card') {
+          const flipped = keepsake.toggleFlip();
+          audio.playCardFlip();
+          callbacksRef.current.onKeepsakeFlipChange?.(flipped);
+          return;
+        }
         if (id === 'door' || id === 'butterfly') {
           doEnterConservatory();
           return;
@@ -400,6 +437,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       butterfly.getWorldPosition(butterflyVec);
 
       cameraRig.update(dt, elapsed, butterflyVec);
+      keepsake.update(elapsed, dt, camera);
       garden.setDoorOpen(jProgress);
       garden.updateLighting(smoothLitRatio, elapsed, dt, isFinale);
       syncAnchorStates();
@@ -417,6 +455,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       interaction.dispose();
       cameraRig.dispose();
       audio.dispose();
+      keepsake.dispose();
       controllerRef.current = null;
       const disposedGeos = new Set<THREE.BufferGeometry>();
       const disposedMats = new Set<THREE.Material>();

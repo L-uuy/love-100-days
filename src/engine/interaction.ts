@@ -9,6 +9,8 @@ export interface InteractionOptions {
   getDoorMeshes: () => THREE.Object3D[];
   getBouquetMeshes: () => THREE.Object3D[];
   getPropMeshes: () => THREE.Object3D[];
+  getKeepsakeMeshes?: () => THREE.Object3D[];
+  onPointerNdc?: (x: number, y: number) => void;
   onHoverChange: (id: InteractiveId | null) => void;
   onSelect: (id: InteractiveId) => void;
 }
@@ -48,6 +50,13 @@ export function createInteractionController(options: InteractionOptions): { disp
     pointer.set(x * 2 - 1, 1 - y * 2);
     camera.updateWorldMatrix(true, false);
     raycaster.setFromCamera(pointer, camera);
+
+    if (stage === 'inspecting' && options.getKeepsakeMeshes) {
+      const keepsakeMeshes = options.getKeepsakeMeshes();
+      for (const mesh of keepsakeMeshes) mesh.updateWorldMatrix(true, true);
+      const cardHit = raycaster.intersectObjects(keepsakeMeshes, true)[0];
+      if (cardHit) return 'keepsake-card';
+    }
 
     const roots = stage === 'outside' ? getDoorMeshes() : [...getBouquetMeshes(), ...getPropMeshes()];
     for (const root of roots) root.updateWorldMatrix(true, true);
@@ -118,7 +127,9 @@ export function createInteractionController(options: InteractionOptions): { disp
     if (press && (press.cancelled || press.travel >= TAP_TRAVEL)) {
       showHover(null, stage === 'inside');
     } else if (event.pointerType !== 'touch') {
-      showHover(pick(event, stage));
+      const picked = pick(event, stage);
+      if (picked === 'keepsake-card') options.onPointerNdc?.(pointer.x, pointer.y);
+      showHover(picked);
     }
   }
 

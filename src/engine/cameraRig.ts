@@ -81,6 +81,7 @@ export function createCameraRig(
   const focusOrbit = new THREE.Spherical();
   const inspectOrbit = new THREE.Spherical();
   const screenRight = new THREE.Vector3();
+  const bouquetLookBase = new THREE.Vector3();
   const parallax = new THREE.Vector2();
   const orbit = DEFAULT_ORBIT.clone();
   const currentOrbit = DEFAULT_ORBIT.clone();
@@ -243,6 +244,12 @@ export function createCameraRig(
       focusPosition.copy(worldPos).add(focusOffset);
       inspectOrbit.setFromVector3(goalPosition.copy(camera.position).sub(BOUQUET_TARGET));
       focusOrbit.setFromVector3(goalTarget.copy(focusPosition).sub(BOUQUET_TARGET));
+      if (camera.aspect >= 1.05) {
+        focusOrbit.radius = THREE.MathUtils.clamp(focusOrbit.radius, 2.26, 2.42);
+      } else {
+        focusOrbit.radius = THREE.MathUtils.clamp(focusOrbit.radius, 2.55, 2.74);
+      }
+      focusOrbit.phi = THREE.MathUtils.clamp(focusOrbit.phi, 1.18, 1.48);
       setStage('inspecting');
     },
     resetToBouquet() {
@@ -332,13 +339,19 @@ export function createCameraRig(
           inspectOrbit.radius = damp(inspectOrbit.radius, safeRadius, 6.5, dt);
           camera.position.setFromSpherical(inspectOrbit).add(BOUQUET_TARGET);
 
-          goalTarget.copy(anchor);
-          const dist = focusPosition.distanceTo(anchor);
-          if (window.innerWidth >= 768) {
-            screenRight.subVectors(anchor, focusPosition).cross(camera.up).normalize();
-            goalTarget.addScaledVector(screenRight, 0.18 * dist);
+          // Frame intact bouquet gracefully in lower-left (desktop) / lower half (mobile portrait)
+          // leaving clean open moonlit twilight sky for the floating 3D keepsake photo card!
+          bouquetLookBase.copy(BOUQUET_TARGET).lerp(anchor, camera.aspect >= 1.05 ? 0.30 : 0.24);
+          goalTarget.copy(bouquetLookBase);
+          const actualDist = inspectOrbit.radius;
+          if (camera.aspect >= 1.05) {
+            screenRight.subVectors(bouquetLookBase, camera.position).cross(camera.up);
+            if (screenRight.lengthSq() > 1e-6) screenRight.normalize();
+            else screenRight.set(1, 0, 0);
+            goalTarget.addScaledVector(screenRight, 0.27 * actualDist);
+            goalTarget.y += 0.055 * actualDist;
           } else {
-            goalTarget.y -= 0.22 * dist;
+            goalTarget.y += 0.23 * actualDist;
           }
           lookTarget.lerp(goalTarget, blend);
           camera.lookAt(lookTarget);

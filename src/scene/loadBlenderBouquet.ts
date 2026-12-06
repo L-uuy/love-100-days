@@ -141,9 +141,9 @@ export function buildBlenderBouquet(
         for (const m of rawMats) {
           if (m instanceof THREE.MeshStandardMaterial) {
             const cm = m.clone();
-            cm.roughness = Math.max(0.42, Math.min(0.76, cm.roughness));
+            cm.roughness = Math.max(0.42, Math.min(0.68, cm.roughness));
             cm.metalness = 0.0;
-            cm.envMapIntensity = 0.42;
+            cm.envMapIntensity = 0.62;
             cm.side = THREE.DoubleSide;
             clonedMats.push(cm);
           }
@@ -227,7 +227,7 @@ export function buildBlenderBouquet(
     // Independent per-flower lift, subtle scale pop, and restrained matte emissive glow (never blown out!)
     for (const st of animatedGroups.values()) {
       const targetLift = st.selected ? 1.0 : st.hovered ? 0.72 : 0.0;
-      const targetGlow = st.selected ? 0.14 : st.hovered ? 0.10 : st.lit ? 0.05 : 0.0;
+      const targetGlow = st.selected ? 0.13 + 0.03 * Math.sin(elapsed * 2.1) : st.hovered ? 0.09 : st.lit ? 0.045 : 0.0;
       const prevLift = st.liftProgress;
       const prevGlow = st.emissiveProgress;
       st.liftProgress = THREE.MathUtils.damp(st.liftProgress, targetLift, 7.5, dt);
@@ -245,13 +245,13 @@ export function buildBlenderBouquet(
           const bs = st.baseScales[i];
 
           tmpDir.set(bp.x, 0.25, Math.max(0.2, bp.z + 0.35)).normalize();
-          const liftDist = st.liftProgress * (st.id === 'ribbon' ? 0.018 : 0.036);
+          const liftDist = st.liftProgress * (st.id === 'ribbon' ? 0.014 : 0.020);
           mesh.position.set(
             bp.x + tmpDir.x * liftDist + sway,
             bp.y + tmpDir.y * liftDist + Math.abs(sway) * 0.5,
             bp.z + tmpDir.z * liftDist,
           );
-          const scBoost = 1.0 + st.liftProgress * (st.id === 'ribbon' ? 0.06 : 0.095);
+          const scBoost = 1.0 + st.liftProgress * 0.045;
           mesh.scale.set(bs.x * scBoost, bs.y * scBoost, bs.z * scBoost);
         }
       }
