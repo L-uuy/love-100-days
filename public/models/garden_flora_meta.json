@@ -1,0 +1,107 @@
+[
+  {
+    "id": "hydrangea_bush",
+    "tris": 4675,
+    "width": 0.6339,
+    "depth": 0.6545,
+    "height": 0.391
+  },
+  {
+    "id": "delphinium_blue_clump",
+    "tris": 3137,
+    "width": 0.4164,
+    "depth": 0.3995,
+    "height": 0.6629
+  },
+  {
+    "id": "delphinium_white_clump",
+    "tris": 3137,
+    "width": 0.4386,
+    "depth": 0.4386,
+    "height": 0.6722
+  },
+  {
+    "id": "tulip_cream_tuft",
+    "tris": 3150,
+    "width": 0.4798,
+    "depth": 0.3915,
+    "height": 0.3727
+  },
+  {
+    "id": "tulip_blue_tuft",
+    "tris": 3156,
+    "width": 0.4693,
+    "depth": 0.3818,
+    "height": 0.3704
+  },
+  {
+    "id": "rose_shrub",
+    "tris": 6148,
+    "width": 0.4695,
+    "depth": 0.4963,
+    "height": 0.4865
+  },
+  {
+    "id": "scabiosa_cloud",
+    "tris": 5425,
+    "width": 0.4345,
+    "depth": 0.3421,
+    "height": 0.387
+  },
+  {
+    "id": "wax_mist",
+    "tris": 1419,
+    "width": 0.3776,
+    "depth": 0.3898,
+    "height": 0.3617
+  },
+  {
+    "id": "foliage_bush",
+    "tris": 2280,
+    "width": 0.5475,
+    "depth": 0.562,
+    "height": 0.3248
+  },
+  {
+    "id": "lavender_bush",
+    "tris": 2502,
+    "width": 0.3756,
+    "depth": 0.4431,
+    "height": 0.5621
+  },
+  {
+    "id": "daisy_clump",
+    "tris": 1338,
+    "width": 0.4194,
+    "depth": 0.3013,
+    "height": 0.3626
+  },
+  {
+    "id": "cosmos_pastel",
+    "tris": 776,
+    "width": 0.4327,
+    "depth": 0.4052,
+    "height": 0.6301
+  },
+  {
+    "id": "bellflower_spire",
+    "tris": 1812,
+    "width": 0.381,
+    "depth": 0.3838,
+    "height": 0.7495
+  },
+  {
+    "id": "fern_frond_clump",
+    "tris": 2592,
+    "width": 0.8721,
+    "depth": 0.8274,
+    "height": 0.4475
+  },
+  {
+    "id": "wisteria_drape",
+    "tris": 1308,
+    "width": 0.2295,
+    "depth": 0.186,
+    "height": 0.7775
+  }
+]

@@ -1,0 +1,603 @@
+{
+  "project": "birthday_bouquet",
+  "mesh_instances": 63,
+  "unique_species": 19,
+  "wrap_penetrations": 0,
+  "wrap_triangle_intersections": 0,
+  "wrap_penetrating_objects": {},
+  "min_pair_clearance": 0.00023513018529314894,
+  "back_gap_cm": 4.607024043798447,
+  "total_vertices": 480216,
+  "total_polygons": 480122,
+  "bounds_center": [
+    0.0604,
+    -0.0276,
+    0.5575
+  ],
+  "bounds_radius": 0.8222,
+  "placements": [
+    {
+      "name": "flower__blue-lily__blue_lily_main",
+      "species": "roselily_blue_edge",
+      "memory_group": "blue-lily",
+      "pos_blender": [
+        -0.0560000017285347,
+        -0.08399999886751175,
+        0.5315999984741211
+      ],
+      "scale": 0.86
+    },
+    {
+      "name": "flower__blue-lily__carnation_under_lily",
+      "species": "carnation_ice_blue",
+      "memory_group": "blue-lily",
+      "pos_blender": [
+        -0.07000000029802322,
+        -0.14539898931980133,
+        0.4818989932537079
+      ],
+      "scale": 0.96
+    },
+    {
+      "name": "flower__mint-scabiosa__faux_mint_front_low",
+      "species": "faux_mint_fourpetal",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        -0.016457876190543175,
+        -0.18311072885990143,
+        0.40835040807724
+      ],
+      "scale": 1.04
+    },
+    {
+      "name": "flower__mint-tulip__mint_tulip_bottom",
+      "species": "open_tulip_cream",
+      "memory_group": "mint-tulip",
+      "pos_blender": [
+        0.060834191739559174,
+        -0.1670658141374588,
+        0.4656658172607422
+      ],
+      "scale": 0.82
+    },
+    {
+      "name": "flower__mint-scabiosa__scabiosa_low",
+      "species": "scabiosa_mint",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        0.026591964066028595,
+        -0.14429989457130432,
+        0.4029419720172882
+      ],
+      "scale": 0.92
+    },
+    {
+      "name": "flower__mint-scabiosa__scabiosa_bottom_right",
+      "species": "scabiosa_mint",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        0.11947537213563919,
+        -0.09872792661190033,
+        0.409382164478302
+      ],
+      "scale": 0.88
+    },
+    {
+      "name": "flower__ice-rose__faux_white_hero_right",
+      "species": "faux_white_fourpetal",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.13426941633224487,
+        -0.13396108150482178,
+        0.5130907297134399
+      ],
+      "scale": 1.04
+    },
+    {
+      "name": "flower__ice-rose__ranunculus_right_low",
+      "species": "ranunculus_green_cup",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.14692381024360657,
+        -0.1181260496377945,
+        0.46177175641059875
+      ],
+      "scale": 1.04
+    },
+    {
+      "name": "flower__mint-scabiosa__tweedia_right_low",
+      "species": "tweedia_aqua_blossom",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        0.1706605702638626,
+        -0.1405162215232849,
+        0.42667028307914734
+      ],
+      "scale": 0.9
+    },
+    {
+      "name": "flower__blue-lily__carnation_bottom_left_fill",
+      "species": "carnation_ice_blue",
+      "memory_group": "blue-lily",
+      "pos_blender": [
+        -0.12412431091070175,
+        -0.15753281116485596,
+        0.41359347105026245
+      ],
+      "scale": 0.88
+    },
+    {
+      "name": "flower__mint-scabiosa__scabiosa_top",
+      "species": "scabiosa_mint",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        -0.07080075144767761,
+        -0.015799999237060547,
+        0.6891729235649109
+      ],
+      "scale": 0.94
+    },
+    {
+      "name": "flower__mint-scabiosa__scabiosa_mid",
+      "species": "scabiosa_mint",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        -0.09694185107946396,
+        -0.044289059937000275,
+        0.6089596152305603
+      ],
+      "scale": 0.92
+    },
+    {
+      "name": "flower__sky-star__sky_star_main",
+      "species": "open_tulip_blue",
+      "memory_group": "sky-star",
+      "pos_blender": [
+        0.012836921028792858,
+        -0.03539006784558296,
+        0.6424053907394409
+      ],
+      "scale": 0.84
+    },
+    {
+      "name": "flower__mint-tulip__mint_tulip_top",
+      "species": "open_tulip_cream",
+      "memory_group": "mint-tulip",
+      "pos_blender": [
+        0.08493907749652863,
+        -0.06686149537563324,
+        0.6142911911010742
+      ],
+      "scale": 0.8
+    },
+    {
+      "name": "flower__ice-rose__ice_rose_blue_main",
+      "species": "rose_ice_blue",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.06300000101327896,
+        -0.06989999860525131,
+        0.5442000031471252
+      ],
+      "scale": 0.98
+    },
+    {
+      "name": "flower__ice-rose__ice_rose_blue_lower_mid",
+      "species": "rose_ice_blue",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.014000000432133675,
+        -0.08640000224113464,
+        0.4936999976634979
+      ],
+      "scale": 0.88
+    },
+    {
+      "name": "flower__ice-rose__ice_rose_mint_top",
+      "species": "rose_mint_green",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.15399999916553497,
+        -0.04529999941587448,
+        0.5631999969482422
+      ],
+      "scale": 0.94
+    },
+    {
+      "name": "flower__ice-rose__ranunculus_mid_right",
+      "species": "ranunculus_green_cup",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.1120000034570694,
+        -0.0731000006198883,
+        0.5062999725341797
+      ],
+      "scale": 0.9
+    },
+    {
+      "name": "flower__mint-scabiosa__faux_white_left_pocket",
+      "species": "faux_white_fourpetal",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        -0.1680404096841812,
+        -0.03415621444582939,
+        0.6013175845146179
+      ],
+      "scale": 0.94
+    },
+    {
+      "name": "flower__mint-scabiosa__scabiosa_right",
+      "species": "scabiosa_mint",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        0.16203619539737701,
+        -0.018072107806801796,
+        0.6137178540229797
+      ],
+      "scale": 0.9
+    },
+    {
+      "name": "flower__sky-star__hydrangea_upper_center",
+      "species": "hydrangea_blue_cluster",
+      "memory_group": "sky-star",
+      "pos_blender": [
+        0.052208006381988525,
+        0.02115451544523239,
+        0.7262552380561829
+      ],
+      "scale": 0.88
+    },
+    {
+      "name": "flower__sky-star__hydrangea_upper_center_left",
+      "species": "hydrangea_blue_cluster",
+      "memory_group": "sky-star",
+      "pos_blender": [
+        -0.0537726990878582,
+        0.03583662584424019,
+        0.7266960740089417
+      ],
+      "scale": 0.78
+    },
+    {
+      "name": "flower__mint-scabiosa__scabiosa_upper_center_fill",
+      "species": "scabiosa_mint",
+      "memory_group": "mint-scabiosa",
+      "pos_blender": [
+        -0.00901711918413639,
+        0.07007370889186859,
+        0.7403755187988281
+      ],
+      "scale": 0.74
+    },
+    {
+      "name": "flower__delphinium__faux_white_upper_crown",
+      "species": "faux_white_fourpetal",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        0.10622211545705795,
+        0.013074550777673721,
+        0.7018208503723145
+      ],
+      "scale": 0.86
+    },
+    {
+      "name": "flower__ice-rose__hydrangea_right_mid",
+      "species": "hydrangea_blue_cluster",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.22986261546611786,
+        0.024375582113862038,
+        0.5440748333930969
+      ],
+      "scale": 1.02
+    },
+    {
+      "name": "flower__ice-rose__hydrangea_right_low",
+      "species": "hydrangea_blue_cluster",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.2254958599805832,
+        -0.01589970290660858,
+        0.4757031202316284
+      ],
+      "scale": 0.98
+    },
+    {
+      "name": "flower__blue-lily__hydrangea_left_mid",
+      "species": "hydrangea_blue_cluster",
+      "memory_group": "blue-lily",
+      "pos_blender": [
+        -0.14064982533454895,
+        -0.016818584874272346,
+        0.5481449365615845
+      ],
+      "scale": 0.92
+    },
+    {
+      "name": "flower__sky-star__hydrangea_center_back",
+      "species": "hydrangea_blue_cluster",
+      "memory_group": "sky-star",
+      "pos_blender": [
+        -0.025570999830961227,
+        -0.0006180348573252559,
+        0.5837790369987488
+      ],
+      "scale": 0.88
+    },
+    {
+      "name": "flower__ice-rose__carnation_back_right_fill",
+      "species": "carnation_ice_blue",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.11944200843572617,
+        0.0013554822653532028,
+        0.5811023116111755
+      ],
+      "scale": 0.88
+    },
+    {
+      "name": "flower__sky-star__faux_mint_back_mid",
+      "species": "faux_mint_fourpetal",
+      "memory_group": "sky-star",
+      "pos_blender": [
+        0.021000001579523087,
+        -0.017900001257658005,
+        0.5631999373435974
+      ],
+      "scale": 0.92
+    },
+    {
+      "name": "flower__delphinium__thlaspi_top_center",
+      "species": "thlaspi_green_bell",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        -0.030342383310198784,
+        0.07199999690055847,
+        0.6682357788085938
+      ],
+      "scale": 1.04
+    },
+    {
+      "name": "flower__delphinium__thlaspi_top_left",
+      "species": "thlaspi_green_bell",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        -0.1055774986743927,
+        0.06609950959682465,
+        0.662065863609314
+      ],
+      "scale": 0.92
+    },
+    {
+      "name": "flower__delphinium__thlaspi_top_center_right",
+      "species": "thlaspi_green_bell",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        0.06714248657226562,
+        0.0659460723400116,
+        0.6713257431983948
+      ],
+      "scale": 0.94
+    },
+    {
+      "name": "flower__delphinium__thlaspi_top_right",
+      "species": "thlaspi_green_bell",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        0.17736242711544037,
+        0.021128341555595398,
+        0.6474188566207886
+      ],
+      "scale": 0.9
+    },
+    {
+      "name": "flower__delphinium__faux_wax_top_left",
+      "species": "faux_wax_sprig",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        -0.08770489692687988,
+        0.023573363199830055,
+        0.643048882484436
+      ],
+      "scale": 0.96
+    },
+    {
+      "name": "flower__sky-star__faux_wax_center_crown",
+      "species": "faux_wax_sprig",
+      "memory_group": "sky-star",
+      "pos_blender": [
+        0.004715031012892723,
+        0.023493938148021698,
+        0.6896387338638306
+      ],
+      "scale": 0.94
+    },
+    {
+      "name": "flower__delphinium__faux_wax_upper_right",
+      "species": "faux_wax_sprig",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        0.12423952668905258,
+        0.07199999690055847,
+        0.6679956316947937
+      ],
+      "scale": 0.92
+    },
+    {
+      "name": "flower__ice-rose__faux_wax_top_right",
+      "species": "faux_wax_sprig",
+      "memory_group": "ice-rose",
+      "pos_blender": [
+        0.20116470754146576,
+        0.022723251953721046,
+        0.608588695526123
+      ],
+      "scale": 0.94
+    },
+    {
+      "name": "flower__sky-star__delphinium_center_crown",
+      "species": "delphinium_spire",
+      "memory_group": "sky-star",
+      "pos_blender": [
+        0.05154502019286156,
+        0.023913389071822166,
+        0.6447958946228027
+      ],
+      "scale": 0.88
+    },
+    {
+      "name": "flower__sky-star__delphinium_upper_center_left",
+      "species": "delphinium_spire",
+      "memory_group": "sky-star",
+      "pos_blender": [
+        -0.016519181430339813,
+        0.02144499309360981,
+        0.6402224898338318
+      ],
+      "scale": 0.8
+    },
+    {
+      "name": "flower__delphinium__delphinium_upper_right_blue",
+      "species": "delphinium_spire",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        0.1259007453918457,
+        0.027860179543495178,
+        0.6451882123947144
+      ],
+      "scale": 0.82
+    },
+    {
+      "name": "flower__delphinium__delphinium_upper_left_blue",
+      "species": "delphinium_spire",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        -0.17842832207679749,
+        0.005747722461819649,
+        0.638210654258728
+      ],
+      "scale": 0.72
+    },
+    {
+      "name": "flower__delphinium__delphinium_left_1",
+      "species": "delphinium_white_spire",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        -0.19599999487400055,
+        0.058800000697374344,
+        0.676800012588501
+      ],
+      "scale": 1.04
+    },
+    {
+      "name": "flower__delphinium__delphinium_left_2",
+      "species": "delphinium_white_spire",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        -0.24500000476837158,
+        0.04540000110864639,
+        0.6388999819755554
+      ],
+      "scale": 0.94
+    },
+    {
+      "name": "flower__delphinium__delphinium_right_1",
+      "species": "delphinium_white_spire",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        0.1878385692834854,
+        0.05997266620397568,
+        0.6809811592102051
+      ],
+      "scale": 1.02
+    },
+    {
+      "name": "flower__delphinium__delphinium_right_2",
+      "species": "delphinium_white_spire",
+      "memory_group": "delphinium",
+      "pos_blender": [
+        0.2459716796875,
+        0.0467400960624218,
+        0.6406527161598206
+      ],
+      "scale": 0.9
+    },
+    {
+      "name": "flower__green-stock__ruscus_upper_left",
+      "species": "ruscus_dark_sprig",
+      "memory_group": "green-stock",
+      "pos_blender": [
+        -0.1393030732870102,
+        0.022443465888500214,
+        0.6169722676277161
+      ],
+      "scale": 1.02
+    },
+    {
+      "name": "flower__green-stock__ruscus_lower_left",
+      "species": "ruscus_dark_sprig",
+      "memory_group": "green-stock",
+      "pos_blender": [
+        -0.21243292093276978,
+        -0.09661637991666794,
+        0.4328520894050598
+      ],
+      "scale": 0.96
+    },
+    {
+      "name": "flower__green-stock__ruscus_lower_right",
+      "species": "ruscus_dark_sprig",
+      "memory_group": "green-stock",
+      "pos_blender": [
+        0.20150414109230042,
+        -0.06940130889415741,
+        0.46659788489341736
+      ],
+      "scale": 0.92
+    },
+    {
+      "name": "flower__green-stock__gladiolus_left",
+      "species": "gladiolus_white",
+      "memory_group": "green-stock",
+      "pos_blender": [
+        -0.25200000405311584,
+        -0.02250000089406967,
+        0.5253000259399414
+      ],
+      "scale": 1.04
+    },
+    {
+      "name": "flower__green-stock__stock_left_mid",
+      "species": "stock_green",
+      "memory_group": "green-stock",
+      "pos_blender": [
+        -0.17473287880420685,
+        -0.06024942919611931,
+        0.4878820776939392
+      ],
+      "scale": 0.98
+    },
+    {
+      "name": "flower__green-stock__stock_left_low",
+      "species": "stock_green",
+      "memory_group": "green-stock",
+      "pos_blender": [
+        -0.13317608833312988,
+        -0.1007293313741684,
+        0.4305528402328491
+      ],
+      "scale": 0.9
+    },
+    {
+      "name": "flower__green-stock__stock_bottom",
+      "species": "stock_green",
+      "memory_group": "green-stock",
+      "pos_blender": [
+        -0.04899999871850014,
+        -0.13120000064373016,
+        0.39259999990463257
+      ],
+      "scale": 0.9
+    }
+  ]
+}

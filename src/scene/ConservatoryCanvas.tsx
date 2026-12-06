@@ -1,0 +1,464 @@
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { twilightEnvironment } from './nightSanctuary';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { buildMonetGarden } from './buildMonetGarden';
+import { buildGuidingButterfly } from './buildButterfly';
+import { buildBlenderBouquet } from './loadBlenderBouquet';
+import { buildParticles } from './buildParticles';
+import { createCameraRig } from '../engine/cameraRig';
+import { createInteractionController } from '../engine/interaction';
+import { createConservatoryAudio } from '../engine/audio';
+import { MEMORY_MAP } from '../data/memories';
+import type { FlowerId, InteractiveId, SceneStage } from '../types';
+
+export interface ConservatoryController {
+  enterConservatory: () => void;
+  replayJourney: () => void;
+  focusFlower: (id: FlowerId) => void;
+  resetView: () => void;
+  enterFinaleView: () => void;
+}
+
+interface ConservatoryCanvasProps {
+  stage: SceneStage;
+  selectedFlower: FlowerId | null;
+  litFlowers: Set<FlowerId>;
+  muted: boolean;
+  controllerRef: React.MutableRefObject<ConservatoryController | null>;
+  onStageChange: (stage: SceneStage) => void;
+  onRevealArrived: () => void;
+  onHoverChange: (id: InteractiveId | null) => void;
+  onSelectInteractive: (id: InteractiveId) => void;
+  onLoadProgress?: (progress: number, ready: boolean) => void;
+}
+
+export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
+  stage,
+  selectedFlower,
+  litFlowers,
+  muted,
+  controllerRef,
+  onStageChange,
+  onRevealArrived,
+  onHoverChange,
+  onSelectInteractive,
+  onLoadProgress,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  const stageRef = useRef<SceneStage>(stage);
+  const selectedRef = useRef<FlowerId | null>(selectedFlower);
+  const litRef = useRef<Set<FlowerId>>(litFlowers);
+  const hoveredRef = useRef<InteractiveId | null>(null);
+  const callbacksRef = useRef({
+    onStageChange,
+    onRevealArrived,
+    onHoverChange,
+    onSelectInteractive,
+    onLoadProgress,
+  });
+
+  stageRef.current = stage;
+  selectedRef.current = selectedFlower;
+  litRef.current = litFlowers;
+  callbacksRef.current = {
+    onStageChange,
+    onRevealArrived,
+    onHoverChange,
+    onSelectInteractive,
+    onLoadProgress,
+  };
+
+  const audioRef = useRef<ReturnType<typeof createConservatoryAudio> | null>(null);
+
+  useEffect(() => {
+    audioRef.current?.setMuted(muted);
+  }, [muted]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    const width = host.clientWidth || window.innerWidth;
+    const height = host.clientHeight || window.innerHeight;
+
+    const scene = new THREE.Scene();
+    const fogMorning = new THREE.Color(0x1d3b5c);
+    const fogTwilight = new THREE.Color(0x17314f);
+    const fogNight = new THREE.Color(0x122640);
+    const fog = new THREE.FogExp2(fogMorning.clone(), 0.020);
+    scene.fog = fog;
+    scene.background = fogMorning.clone();
+
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 120);
+
+    // === Renderer & Restrained Cinema Bloom (no washed-out overhead highlights!) ===
+    const isCompact = width < 768;
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompact ? 1.35 : 1.5));
+    renderer.setSize(width, height);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.97;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Static moonlight shadows: bake once as each GLB finishes loading instead of re-drawing 1M+ tris every frame!
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+
+    const lifetime = new AbortController();
+    const envRenderTarget = twilightEnvironment(renderer);
+    scene.environment = envRenderTarget.texture;
+    scene.environmentIntensity = .78;
+    host.appendChild(renderer.domElement);
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
+      0.19,
+      0.42,
+      0.88,
+    );
+    const outputPass = new OutputPass();
+    composer.addPass(bloomPass);
+    const grade = new ShaderPass({
+      uniforms:{tDiffuse:{value:null},texel:{value:new THREE.Vector2(1/width,1/height)}},
+      vertexShader:'varying vec2 uv0; void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:`uniform sampler2D tDiffuse; uniform vec2 texel; varying vec2 uv0;
+      void main(){
+        vec2 v=uv0-.5;
+        float edge=smoothstep(.30,.68,length(v));
+        vec2 d=texel*edge*1.5;
+        vec3 c=texture2D(tDiffuse,uv0).rgb*.5;
+        c+=(texture2D(tDiffuse,uv0+d).rgb+texture2D(tDiffuse,uv0-d).rgb)*.25;
+        gl_FragColor=vec4(c*mix(vec3(1.),vec3(.91,.94,.98),edge),1.);
+      }`
+    });
+    composer.addPass(grade);
+    composer.addPass(outputPass);
+
+    const requestShadowBake = () => {
+      if (!lifetime.signal.aborted) {
+        renderer.shadowMap.needsUpdate = true;
+      }
+    };
+
+    // Byte-weighted progress tracker across the 4 remote GLB models for silky mobile loading
+    const assetWeights = { bouquet: 20.5, sanctuary: 3.51, flora: 1.5, trees: 1.15 };
+    const assetState = { bouquet: 0, sanctuary: 0, flora: 0, trees: 0 };
+    const totalWeight = assetWeights.bouquet + assetWeights.sanctuary + assetWeights.flora + assetWeights.trees;
+    let lastReportedPct = -1;
+    let reportedReady = false;
+    const reportAsset = (key: keyof typeof assetState, ratio: number) => {
+      if (lifetime.signal.aborted) return;
+      assetState[key] = Math.max(assetState[key], Math.min(1, ratio));
+      const weighted =
+        (assetState.bouquet * assetWeights.bouquet +
+          assetState.sanctuary * assetWeights.sanctuary +
+          assetState.flora * assetWeights.flora +
+          assetState.trees * assetWeights.trees) /
+        totalWeight;
+      const pct = Math.min(100, Math.round(weighted * 100));
+      const ready =
+        assetState.bouquet >= 1 &&
+        assetState.sanctuary >= 1 &&
+        assetState.flora >= 1 &&
+        assetState.trees >= 1;
+      if (pct !== lastReportedPct || (ready && !reportedReady)) {
+        lastReportedPct = pct;
+        reportedReady = ready;
+        callbacksRef.current.onLoadProgress?.(weighted, ready);
+      }
+    };
+
+    // === Monet Secret Garden + Luminous Guiding Ribbon/Petal + Hero Blender Bouquet + Particles ===
+    let bouquetPrewarmFrames = 0;
+    const garden = buildMonetGarden(lifetime.signal, fog.color, requestShadowBake, reportAsset);
+    const butterfly = buildGuidingButterfly();
+    const bouquet = buildBlenderBouquet(
+      './models/bouquet.glb',
+      lifetime.signal,
+      () => {
+        if (lifetime.signal.aborted) return;
+        // Pre-warm shaders & upload the 20MB VBO/IBO buffers silently on load so jProgress > 0.42 has ZERO mid-flight hitch!
+        bouquetPrewarmFrames = 1;
+        requestShadowBake();
+      },
+      (ratio) => reportAsset('bouquet', ratio),
+    );
+    bouquet.root.position.set(0, 0.95, 0);
+    bouquet.root.traverse((object) => {
+      if (object instanceof THREE.Mesh && !object.userData.isHitPad) {
+        object.castShadow = false;
+        object.receiveShadow = true;
+      }
+    });
+    const particles = buildParticles();
+    scene.add(garden.root, butterfly.root, bouquet.root, particles.root);
+
+    const audio = createConservatoryAudio();
+    audioRef.current = audio;
+    audio.setMuted(muted);
+
+    const focusVec = new THREE.Vector3();
+    const butterflyVec = new THREE.Vector3();
+
+    let cameraRig: ReturnType<typeof createCameraRig>;
+
+    const doEnterConservatory = () => {
+      if (stageRef.current !== 'outside') return;
+      audio.unlock();
+      audio.playDoorEnter();
+      callbacksRef.current.onStageChange('entering');
+      cameraRig.startEntering(() => {
+        callbacksRef.current.onStageChange('inside');
+        callbacksRef.current.onRevealArrived();
+      });
+    };
+
+    const doReplayJourney = () => {
+      audio.unlock();
+      audio.playDoorEnter();
+      callbacksRef.current.onStageChange('entering');
+      cameraRig.replayFromMeadow(() => {
+        callbacksRef.current.onStageChange('inside');
+        callbacksRef.current.onRevealArrived();
+      });
+    };
+
+    cameraRig = createCameraRig(camera, renderer.domElement, doEnterConservatory);
+
+    const syncAnchorStates = () => {
+      const hovered = hoveredRef.current;
+      const selected = selectedRef.current;
+      const lit = litRef.current;
+
+      const entranceHover = hovered === 'door' || hovered === 'butterfly';
+      garden.setDoorHover(entranceHover);
+      butterfly.setHovered(entranceHover);
+
+      for (const [id, anchor] of bouquet.anchors.entries()) {
+        const isLit = id === 'ribbon' ? lit.size >= 7 : lit.has(id);
+        anchor.setVisualState(hovered === id, isLit, selected === id);
+      }
+
+      // Guide the butterfly gently toward whichever flower is currently inspected or hovered!
+      if (selected && bouquet.anchors.has(selected)) {
+        const pos = bouquet.anchors.get(selected)!.getWorldPosition(focusVec);
+        butterfly.setFlowerTarget(pos);
+      } else if (
+        hovered &&
+        hovered !== 'door' &&
+        hovered !== 'butterfly' &&
+        hovered !== 'watering-can' &&
+        hovered !== 'music-box' &&
+        bouquet.anchors.has(hovered)
+      ) {
+        const pos = bouquet.anchors.get(hovered)!.getWorldPosition(focusVec);
+        butterfly.setFlowerTarget(pos);
+      } else {
+        butterfly.setFlowerTarget(null);
+      }
+    };
+
+    const doFocusFlower = (id: FlowerId) => {
+      audio.unlock();
+      const anchor = bouquet.anchors.get(id);
+      if (!anchor) return;
+      const pos = anchor.getWorldPosition(focusVec);
+      cameraRig.focusAnchor(pos, anchor.focusOffset);
+      particles.burstAt(pos, anchor.accentHex);
+      const mem = MEMORY_MAP[id];
+      audio.playFlowerBloom(mem ? mem.noteIndex : 0);
+    };
+
+    const doResetView = () => {
+      cameraRig.resetToBouquet();
+    };
+
+    const doEnterFinale = () => {
+      audio.unlock();
+      audio.playFinaleChord();
+      cameraRig.setStage('finale');
+      const ribbonAnchor = bouquet.anchors.get('ribbon');
+      if (ribbonAnchor) {
+        const pos = ribbonAnchor.getWorldPosition(focusVec);
+        particles.burstAt(pos, 0x9cf0cf);
+      }
+    };
+
+    controllerRef.current = {
+      enterConservatory: doEnterConservatory,
+      replayJourney: doReplayJourney,
+      focusFlower: doFocusFlower,
+      resetView: doResetView,
+      enterFinaleView: doEnterFinale,
+    };
+
+    const interaction = createInteractionController({
+      camera,
+      domElement: renderer.domElement,
+      getStage: () => stageRef.current,
+      getDoorMeshes: () => [butterfly.hitMesh, ...garden.doorHitMeshes],
+      getBouquetMeshes: () => bouquet.hitMeshes,
+      getPropMeshes: () => garden.propHitMeshes,
+      onHoverChange: (id) => {
+        hoveredRef.current = id;
+        syncAnchorStates();
+        callbacksRef.current.onHoverChange(id);
+        if (
+          id &&
+          id !== 'door' &&
+          id !== 'butterfly' &&
+          id !== 'ribbon' &&
+          id !== 'watering-can' &&
+          id !== 'music-box'
+        ) {
+          const mem = MEMORY_MAP[id];
+          if (mem) audio.playFlowerHover(mem.noteIndex);
+        }
+      },
+      onSelect: (id) => {
+        audio.unlock();
+        if (id === 'door' || id === 'butterfly') {
+          doEnterConservatory();
+          return;
+        }
+        if (id === 'watering-can' || id === 'music-box') {
+          const position = garden.triggerProp(id);
+          particles.burstAt(position, id === 'watering-can' ? 0xc0ead4 : 0xffe5ad);
+          if (id === 'watering-can') audio.playFlowerBloom(MEMORY_MAP['mint-tulip'].noteIndex);
+          else audio.playFinaleChord();
+          callbacksRef.current.onSelectInteractive(id);
+          return;
+        }
+        callbacksRef.current.onSelectInteractive(id);
+      },
+    });
+
+    const handleResize = () => {
+      const w = host.clientWidth || window.innerWidth;
+      const h = host.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.35 : 1.5));
+      renderer.setSize(w, h);
+      grade.uniforms.texel.value.set(1/w,1/h);
+      composer.setSize(w, h);
+      composer.setPixelRatio(renderer.getPixelRatio());
+      bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+    };
+    window.addEventListener('resize', handleResize);
+
+    // === Main 60fps Loop ===
+    const clock = new THREE.Clock();
+    let rafId = 0;
+    let smoothLitRatio = 0;
+
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      const targetLitRatio = Math.min(1, litRef.current.size / 7);
+      smoothLitRatio += (targetLitRatio - smoothLitRatio) * Math.min(1, dt * 2.2);
+      const isFinale = stageRef.current === 'finale';
+
+      // Atmospheric perspective haze matching the Monet sky dome across morning -> twilight -> night
+      if (smoothLitRatio < 0.5) {
+        fog.color.lerpColors(fogMorning, fogTwilight, smoothLitRatio * 2);
+      } else {
+        fog.color.lerpColors(fogTwilight, fogNight, (smoothLitRatio - 0.5) * 2);
+      }
+      if (scene.background instanceof THREE.Color) {
+        scene.background.copy(fog.color);
+      }
+      fog.density = THREE.MathUtils.lerp(0.020, 0.025, smoothLitRatio);
+
+      const bloomTarget = THREE.MathUtils.lerp(0.11, 0.20, isFinale ? 1 : smoothLitRatio);
+      bloomPass.strength = THREE.MathUtils.damp(bloomPass.strength, bloomTarget, 3, dt);
+
+      // Update butterfly first so cameraRig can softly track its live world position!
+      const jProgress = cameraRig.getJourneyProgress();
+      if (bouquetPrewarmFrames > 0) {
+        bouquetPrewarmFrames--;
+        bouquet.root.visible = true;
+        bouquet.root.scale.setScalar(0.0001);
+      } else {
+        if (bouquet.root.scale.x !== 1) bouquet.root.scale.setScalar(1);
+        bouquet.root.visible = stageRef.current !== 'outside' && (stageRef.current !== 'entering' || jProgress > 0.42);
+      }
+      butterfly.update(elapsed, dt, stageRef.current, jProgress, smoothLitRatio);
+      butterfly.getWorldPosition(butterflyVec);
+
+      cameraRig.update(dt, elapsed, butterflyVec);
+      garden.setDoorOpen(jProgress);
+      garden.updateLighting(smoothLitRatio, elapsed, dt, isFinale);
+      syncAnchorStates();
+      bouquet.update(elapsed, dt, smoothLitRatio);
+      particles.update(elapsed, dt, smoothLitRatio, isFinale);
+
+      composer.render();
+    };
+    animate();
+
+    return () => {
+      lifetime.abort();
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+      interaction.dispose();
+      cameraRig.dispose();
+      audio.dispose();
+      controllerRef.current = null;
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      const disposedTex = new Set<THREE.Texture>();
+      scene.traverse((obj) => {
+        if(obj instanceof THREE.InstancedMesh) obj.dispose();
+        if (obj instanceof THREE.DirectionalLight || obj instanceof THREE.PointLight || obj instanceof THREE.SpotLight) {
+          obj.shadow.dispose();
+        }
+        if ('geometry' in obj && obj.geometry instanceof THREE.BufferGeometry && !disposedGeos.has(obj.geometry)) {
+          disposedGeos.add(obj.geometry);
+          obj.geometry.dispose();
+        }
+        if ('material' in obj && obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const mat of mats) {
+            if (mat instanceof THREE.Material && !disposedMats.has(mat)) {
+              disposedMats.add(mat);
+              for (const val of Object.values(mat)) {
+                if (val instanceof THREE.Texture && !disposedTex.has(val)) {
+                  disposedTex.add(val);
+                  val.dispose();
+                }
+              }
+              mat.dispose();
+            }
+          }
+        }
+      });
+      scene.environment = null;
+      envRenderTarget.dispose();
+      grade.dispose();
+      bloomPass.dispose();
+      outputPass.dispose();
+      composer.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === host) {
+        host.removeChild(renderer.domElement);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return <div className="canvas-host" ref={hostRef} />;
+};
