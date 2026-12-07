@@ -907,42 +907,13 @@ export function buildMonetGarden(
   }
 
   place('pedestal',0,0,0);
-  place('pedestal',-1.26,0,.36,0,.43,.83,.43);
-  place('pedestal',1.26,0,.38,0,.43,.83,.43);
 
-
-  // Interactive Prop 1: Celadon Watering Can
-  const wateringCan = new THREE.Group();
-  const canBaseY = 0.785;
-  wateringCan.position.set(-1.26, canBaseY, 0.36);
-  wateringCan.rotation.y = 0.42;
-  wateringCan.userData.interactiveId = 'watering-can';
-
-  pavilion.add(wateringCan);
-
-  // Interactive Prop 2: Heirloom Porcelain & Brass Music Box
-  const musicBox = new THREE.Group();
-  musicBox.position.set(1.26, 0.785, 0.38);
-  musicBox.rotation.y = -0.38;
-  musicBox.userData.interactiveId = 'music-box';
-
-  const mbKeyPivot = new THREE.Group();
-  mbKeyPivot.position.set(0, 0.155, 0);
-  const mbStem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.10, 8), brassMat);
-  mbStem.position.y = 0.05;
-  const mbBowL = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.01, 8, 16), brassMat);
-  mbBowL.position.set(-0.026, 0.115, 0);
-  const mbBowR = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.01, 8, 16), brassMat);
-  mbBowR.position.set(0.026, 0.115, 0);
-  mbKeyPivot.add(mbStem, mbBowL, mbBowR);
-  musicBox.add(mbKeyPivot);
   castings.load(
-    { watering_can: wateringCan, music_box: musicBox },
+    {},
     signal,
     onAssetsUpdated,
     (ratio) => onAssetProgress?.('sanctuary', ratio),
   );
-  pavilion.add(musicBox);
 
   root.add(shadowify(pavilion, true, true));
 
@@ -1365,33 +1336,21 @@ export function buildMonetGarden(
   root.add(cupolaGlow);
 
   let doorHoverBoost = 0;
-  let canAnim = 0;
-  let musicSpin = 0;
 
   return {
     root,
     doorHitMeshes: [archHit],
-    propHitMeshes: [wateringCan, musicBox],
+    propHitMeshes: [],
     setDoorOpen(_progress: number) {
       // Open floral garden archway
     },
     setDoorHover(hovered: boolean) {
       doorHoverBoost = hovered ? 1 : 0;
     },
-    triggerProp(prop: PropId) {
-      const out = new THREE.Vector3();
-      if (prop === 'watering-can') {
-        canAnim = 1;
-        wateringCan.updateWorldMatrix(true, false);
-        out.set(0.32, 0.34, 0).applyMatrix4(wateringCan.matrixWorld);
-      } else {
-        musicSpin = 4.5;
-        musicBox.updateWorldMatrix(true, false);
-        out.set(0, 0.30, 0).applyMatrix4(musicBox.matrixWorld);
-      }
-      return out;
+    triggerProp(_prop: PropId) {
+      return new THREE.Vector3();
     },
-    updateLighting(litRatio: number, elapsed: number, dt: number, isFinale: boolean) {
+    updateLighting(litRatio: number, elapsed: number, _dt: number, isFinale: boolean) {
       const r = Math.max(0, Math.min(1, litRatio));
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 1.55);
 
@@ -1421,23 +1380,6 @@ export function buildMonetGarden(
       for (const m of castings.glass) m.emissiveIntensity=2.45+doorHoverBoost*.24+pulse*.13;
       archLanternLights.forEach((l,i)=>{l.intensity=5.6+r*.9+.17*Math.sin(elapsed*1.1+i);});
       halos.forEach((h,i)=>{h.material.opacity=(i%2?.074:.22)+.018*Math.sin(elapsed*1.05+i);});
-
-      if (canAnim > 0) {
-        canAnim = Math.max(0, canAnim - dt * 1.1);
-        const swing = Math.sin(canAnim * Math.PI);
-        wateringCan.rotation.z = -swing * 0.58;
-        wateringCan.position.y = canBaseY + swing * 0.14;
-      } else {
-        wateringCan.rotation.z = 0;
-        wateringCan.position.y = canBaseY;
-      }
-
-      if (musicSpin > 0) {
-        musicSpin = Math.max(0, musicSpin - dt);
-        mbKeyPivot.rotation.y += dt * 4.2;
-      } else {
-        mbKeyPivot.rotation.y += dt * 0.25;
-      }
     },
   };
 }

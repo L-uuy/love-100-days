@@ -302,8 +302,7 @@ export const App: React.FC = () => {
           </button>
         ) : (
           <div className="constellation-hint">
-            拖动环绕欣赏花束 · 轻触花朵点亮回忆，也可轻点花亭旁洒水壶与八音盒（{litFlowers.size} /{' '}
-            {MEMORIES.length}）
+            拖动环绕欣赏花束 · 轻触花朵点亮回忆（{litFlowers.size} / {MEMORIES.length}）
           </div>
         ))}
         <div className="petal-dots" aria-label="点亮进度">

@@ -570,9 +570,10 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
       );
       petalPivot.scale.setScalar(1.0 + hoverBlend * 0.16 + pulse * 0.04);
       heroPetalMat.opacity = 0.96 * inspectFade;
-      petalAuraMat.opacity = (0.22 + hoverBlend * 0.18 + pulse * 0.04) * inspectFade;
-      heroPetalMat.emissiveIntensity = Math.min(0.44, 0.32 + hoverBlend * 0.10 + litRatio * 0.06 + pulse * 0.03) * inspectFade;
-      petalAura.scale.setScalar(0.36 + hoverBlend * 0.14 + pulse * 0.04);
+      // Keep the petal aura whisper-faint so the floating petals never look clustered around a glowing orb
+      petalAuraMat.opacity = (0.055 + hoverBlend * 0.08 + pulse * 0.02) * inspectFade;
+      heroPetalMat.emissiveIntensity = Math.min(0.42, 0.30 + hoverBlend * 0.10 + litRatio * 0.06 + pulse * 0.03) * inspectFade;
+      petalAura.scale.setScalar(0.22 + hoverBlend * 0.08 + pulse * 0.02);
 
       // Update the feathered breeze current and companion petals at a stable sampling cadence.
       ribbonAccum += dt;
