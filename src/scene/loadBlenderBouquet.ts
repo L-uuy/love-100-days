@@ -117,11 +117,14 @@ export function buildBlenderBouquet(
       const uniformScale = rawSize.y > 0.01 ? targetHeight / rawSize.y : 2.1;
       sceneObj.scale.setScalar(uniformScale);
 
-      // Recompute bounds after scale so base handle sits cleanly on y = 0, centered horizontally
+      // Recompute bounds after scale and center horizontally by the bouquet handle (`wrap_handle`)
+      // rather than the asymmetrical upper grass/paper wings so the stem & ribbon bow sit dead-center on the round table!
       sceneObj.updateMatrixWorld(true);
       const scaledBox = new THREE.Box3().setFromObject(sceneObj);
-      const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
-      sceneObj.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
+      const handleObj = sceneObj.getObjectByName('wrap_handle');
+      const alignBox = handleObj ? new THREE.Box3().setFromObject(handleObj) : scaledBox;
+      const alignCenter = alignBox.getCenter(new THREE.Vector3());
+      sceneObj.position.set(-alignCenter.x, -alignBox.min.y, -alignCenter.z);
       modelPivot.add(sceneObj);
       modelPivot.updateMatrixWorld(true);
 
@@ -132,6 +135,14 @@ export function buildBlenderBouquet(
 
       sceneObj.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
+        const nameChain = `${obj.name} ${obj.parent?.name ?? ''}`;
+
+        // Hide the 3 dark glossy ruscus filler sprigs that read harsh/blackish under moonlit twilight lighting
+        if (nameChain.toLowerCase().includes('ruscus')) {
+          obj.visible = false;
+          return;
+        }
+
         obj.castShadow = false;
         obj.receiveShadow = true;
 
@@ -152,7 +163,6 @@ export function buildBlenderBouquet(
         else if (clonedMats.length > 1) obj.material = clonedMats;
 
         // Determine interactive flower group from object or parent node name
-        const nameChain = `${obj.name} ${obj.parent?.name ?? ''}`;
         let groupId: FlowerId | 'ribbon' | null = null;
         if (nameChain.includes('flower_ribbon')) {
           groupId = 'ribbon';
