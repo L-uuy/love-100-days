@@ -184,7 +184,6 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     const entranceTotal = entranceWeights.sanctuary + entranceWeights.flora + entranceWeights.trees;
     let lastReportedPct = -1;
     let reportedReady = false;
-    let triggerBouquetLoad: (() => void) | null = null;
     const reportAsset = (key: keyof typeof assetState, ratio: number) => {
       if (lifetime.signal.aborted) return;
       assetState[key] = Math.max(assetState[key], Math.min(1, ratio));
@@ -202,9 +201,6 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         lastReportedPct = pct;
         reportedReady = ready;
         callbacksRef.current.onLoadProgress?.(weighted, ready);
-        if (ready) {
-          triggerBouquetLoad?.();
-        }
       }
     };
 
@@ -217,8 +213,11 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     void document.fonts?.ready.then(() => {
       if (!lifetime.signal.aborted) keepsake.refreshFonts();
     });
+    // Mobile loads ultra-light ~1MB gzipped bouquet.mobile.glb immediately at t=0 so the bouquet
+    // is ALREADY waiting on the table before the 5.6s garden walk reaches the reveal bend!
+    const bouquetUrl = isCompact ? './models/bouquet.mobile.glb' : './models/bouquet.opt.glb';
     const bouquet = buildBlenderBouquet(
-      './models/bouquet.opt.glb',
+      bouquetUrl,
       lifetime.signal,
       () => {
         if (lifetime.signal.aborted) return;
@@ -227,15 +226,8 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         callbacksRef.current.onBouquetReady?.();
       },
       undefined,
-      true,
+      false,
     );
-    triggerBouquetLoad = () => bouquet.startLoading?.();
-    // Short 550ms head-start for the 3 tiny entrance models, then start streaming bouquet.opt.glb
-    // so it arrives BEFORE the user finishes walking the 5.6s garden path!
-    const bouquetFallbackTimer = window.setTimeout(() => {
-      if (!lifetime.signal.aborted) bouquet.startLoading?.();
-    }, 550);
-    if (reportedReady) bouquet.startLoading?.();
     bouquet.root.position.set(0, 0.95, 0);
     bouquet.root.traverse((object) => {
       if (object instanceof THREE.Mesh && !object.userData.isHitPad) {
@@ -485,7 +477,6 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     animate();
 
     return () => {
-      window.clearTimeout(bouquetFallbackTimer);
       lifetime.abort();
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
