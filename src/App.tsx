@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConservatoryCanvas, type ConservatoryController } from './scene/ConservatoryCanvas';
 import { FinaleLetter } from './components/FinaleLetter';
 import { COUPLE_CONFIG, MEMORIES, MEMORY_MAP } from './data/memories';
-import type { FlowerId, InteractiveId, SceneStage } from './types';
+import type { BouquetStatus, FlowerId, InteractiveId, SceneStage } from './types';
 
 export const App: React.FC = () => {
   const [stage, setStage] = useState<SceneStage>('outside');
@@ -16,15 +16,12 @@ export const App: React.FC = () => {
   const [loadProgress, setLoadProgress] = useState(0);
   const [sceneReady, setSceneReady] = useState(false);
   const [entranceFailed, setEntranceFailed] = useState(false);
-  const [bouquetReady, setBouquetReady] = useState(false);
+  const [bouquetStatus, setBouquetStatus] = useState<BouquetStatus>('loading');
   const [keepsakeFlipped, setKeepsakeFlipped] = useState(false);
 
   const handleLoadProgress = useCallback((progress: number, ready: boolean) => {
     setLoadProgress(progress);
     if (ready) setSceneReady(true);
-  }, []);
-  const handleBouquetReady = useCallback(() => {
-    setBouquetReady(true);
   }, []);
 
   const controllerRef = useRef<ConservatoryController | null>(null);
@@ -140,6 +137,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (stageRef.current === 'inspecting' && (e.code === 'Space' || e.key === 'Enter')) {
+        if (e.target instanceof Element && e.target.closest('button')) return;
         e.preventDefault(); controllerRef.current?.flipKeepsake(); return;
       }
       if (stageRef.current === 'inspecting' && e.key === 'ArrowLeft') { handleNavigateFlower(-1); return; }
@@ -189,6 +187,7 @@ export const App: React.FC = () => {
       sub: `${m.dayLabel} · ${litFlowers.has(m.id) ? '已点亮' : '轻触点亮回忆'}`,
     };
   }, [hoveredId, stage, canInspectBouquet, finaleOpen, allLit, litFlowers, keepsakeFlipped, activeMemory]);
+  const showReveal = stage === 'inside' && !hoverLabel && !propToast && (revealBanner || bouquetStatus !== 'ready');
 
   return (
     <main className="app-root">
@@ -204,7 +203,7 @@ export const App: React.FC = () => {
         onSelectInteractive={handleSelectInteractive}
         onLoadProgress={handleLoadProgress}
         onEntranceError={() => setEntranceFailed(true)}
-        onBouquetReady={handleBouquetReady}
+        onBouquetStatus={setBouquetStatus}
         onKeepsakeFlipChange={setKeepsakeFlipped}
       />
 
@@ -272,14 +271,14 @@ export const App: React.FC = () => {
 
       {/* Act 3: Brief poetic reveal whisper the moment the hidden bouquet appears in the sunbeams */}
       <div
-        className={`reveal-banner ${
-          stage === 'inside' && !hoverLabel && !propToast && (revealBanner || !bouquetReady)
-            ? 'visible'
-            : ''
-        }`}
-        aria-hidden={!(stage === 'inside' && !hoverLabel && !propToast && (revealBanner || !bouquetReady))}
+        className={`reveal-banner ${showReveal ? 'visible' : ''}`}
+        aria-hidden={!showReveal}
       >
-        {!bouquetReady ? '花束正在月光中缓缓绽放…' : `“${COUPLE_CONFIG.revealWhisper}”`}
+        {bouquetStatus === 'error' ? (
+          showReveal && <button className="bouquet-retry" onClick={() => controllerRef.current?.retryBouquet()}>
+            重新加载花束
+          </button>
+        ) : bouquetStatus === 'loading' ? '花束正在月光中缓缓绽放…' : `“${COUPLE_CONFIG.revealWhisper}”`}
       </div>
 
       {/* Subtle hover blossom / butterfly / prop label or prop toast floating at top */}

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loadGLTFWithRetry } from './gltfLoader';
-import type { BouquetHandle, FlowerAnchor, FlowerId } from '../types';
+import type { BouquetHandle, BouquetStatus, FlowerAnchor, FlowerId } from '../types';
 
 const FLOWER_META: Record<
   FlowerId | 'ribbon',
@@ -67,8 +67,7 @@ function computeFastBox(rootObj: THREE.Object3D, target = new THREE.Box3()): THR
 export function buildBlenderBouquet(
   url = './models/bouquet.opt.glb',
   signal?: AbortSignal,
-  onLoaded?: () => void,
-  onProgress?: (ratio: number) => void,
+  onStatus?: (status: BouquetStatus) => void,
   deferLoad = false,
 ): BouquetHandle {
   const root = new THREE.Group();
@@ -125,6 +124,7 @@ export function buildBlenderBouquet(
   const startLoading = () => {
     if (loadStarted || signal?.aborted) return;
     loadStarted = true;
+    onStatus?.('loading');
     loadGLTFWithRetry(
       url,
       signal,
@@ -234,16 +234,12 @@ export function buildBlenderBouquet(
             anchor.hitMesh = primary;
           }
         }
-        onProgress?.(1);
-        onLoaded?.();
+        onStatus?.('ready');
       },
-      (evt) => {
-        if (signal?.aborted) return;
-        const total = evt.total || 4510000;
-        onProgress?.(Math.min(0.99, evt.loaded / total));
-      },
+      undefined,
       (err) => {
-        if (!signal?.aborted) onProgress?.(1);
+        loadStarted = false;
+        onStatus?.('error');
         console.error('[BouquetForge] Failed to load Blender bouquet GLB:', err);
       },
     );

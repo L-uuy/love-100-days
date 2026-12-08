@@ -72,11 +72,10 @@ function pondNormalizedDist(x: number, z: number): number {
  * - Lush occluding floral hillock ("障景花丘") around (-1.85, 6.35) hiding the hero bouquet from the entrance
  * - Rolling amphitheater hills rising softly around the perimeter
  */
-export function getTerrainHeight(x: number, z: number): number {
+export function getTerrainHeight(x: number, z: number, dPath = distToPath(x, z)): number {
   const rSanctuary = Math.hypot(x, z);
   const sanctuaryMask = THREE.MathUtils.smoothstep(rSanctuary, 3.15, 5.4);
 
-  const dPath = distToPath(x, z);
   const pathMask = THREE.MathUtils.smoothstep(dPath, 0.95, 2.35);
 
   const rolling =
@@ -659,11 +658,11 @@ export function buildMonetGarden(
   for (let i = 0; i < tPos.count; i++) {
     const x = tPos.getX(i);
     const z = tPos.getZ(i);
-    const y = getTerrainHeight(x, z);
+    const dPath = distToPath(x, z);
+    const y = getTerrainHeight(x, z, dPath);
     tPos.setY(i, y);
 
     const n = 0.5 + 0.5 * Math.sin(x * 0.23 + z * 0.17) * Math.cos(x * 0.11 - z * 0.27);
-    const dPath = distToPath(x, z);
     const rSanc = Math.hypot(x, z);
     const pDist = pondNormalizedDist(x, z);
 
@@ -676,8 +675,11 @@ export function buildMonetGarden(
       tmpCol.lerp(pondBank, (1 - THREE.MathUtils.smoothstep(pDist, 0.75, 1.45)) * 0.85);
     }
     for (const [tx,tz,scale] of canopySites) {
-      const d = Math.hypot(x-tx,z-tz)/scale;
-      if (d < 4.8) tmpCol.multiplyScalar(.46+.54*THREE.MathUtils.smoothstep(d,0,4.8));
+      const dx = x - tx, dz = z - tz;
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq < (4.8 * scale) ** 2) {
+        tmpCol.multiplyScalar(.46 + .54 * THREE.MathUtils.smoothstep(Math.sqrt(distanceSq) / scale, 0, 4.8));
+      }
     }
     tColors[i * 3] = tmpCol.r;
     tColors[i * 3 + 1] = tmpCol.g;
@@ -953,20 +955,34 @@ export function buildMonetGarden(
           injectBotanicalWind(tree.material, windTime, .055, 1.15, false, true, 5.2);
         }
         const bakedGeo = bakeMeshWorldGeometry(tree);
-        const batch = new THREE.InstancedMesh(bakedGeo, tree.material, sites.length);
-        batch.name = tree.name;
-        sites.forEach(([x,z,scale],i) => {
-          dummy.position.set(x,getTerrainHeight(x,z)-(kind === 'distant_canopy' ? .34 : .07),z);
-          dummy.rotation.set(0,i*2.39,0);
-          dummy.scale.setScalar(scale);
-          dummy.updateMatrix();
-          batch.setMatrixAt(i,dummy.matrix);
+        // Keep nearby trees together so a single visible crown does not
+        // submit the whole ring of woodland behind the camera.
+        const groves = new Map<string, number[]>();
+        sites.forEach(([x, z], i) => {
+          const cell = Math.floor(x / 12) + ',' + Math.floor(z / 12);
+          const grove = groves.get(cell);
+          if (grove) grove.push(i);
+          else groves.set(cell, [i]);
         });
-        batch.instanceMatrix.needsUpdate = true;
-        batch.computeBoundingSphere();
-        batch.castShadow = kind !== 'distant_canopy';
-        batch.receiveShadow = true;
-        root.add(batch);
+        for (const grove of groves.values()) {
+          const batch = new THREE.InstancedMesh(bakedGeo, tree.material, grove.length);
+          batch.name = tree.name;
+          let maxScale = 0;
+          grove.forEach((i, slot) => {
+            const [x, z, scale] = sites[i];
+            dummy.position.set(x, getTerrainHeight(x, z) - (kind === 'distant_canopy' ? .34 : .07), z);
+            dummy.rotation.set(0, i * 2.39, 0);
+            dummy.scale.setScalar(scale);
+            dummy.updateMatrix();
+            batch.setMatrixAt(slot, dummy.matrix);
+            maxScale = Math.max(maxScale, scale);
+          });
+          batch.computeBoundingSphere();
+          batch.boundingSphere!.radius += 0.07 * maxScale;
+          batch.castShadow = kind !== 'distant_canopy';
+          batch.receiveShadow = true;
+          root.add(batch);
+        }
       }
       onAssetProgress?.('trees', 1);
       onAssetsUpdated?.();

@@ -15,11 +15,12 @@ import { createCameraRig } from '../engine/cameraRig';
 import { createInteractionController } from '../engine/interaction';
 import { createConservatoryAudio } from '../engine/audio';
 import { COUPLE_CONFIG, MEMORIES, MEMORY_MAP } from '../data/memories';
-import type { FlowerId, InteractiveId, SceneStage } from '../types';
+import type { BouquetStatus, FlowerId, InteractiveId, SceneStage } from '../types';
 
 export interface ConservatoryController {
   enterConservatory: () => void;
   replayJourney: () => void;
+  retryBouquet: () => void;
   focusFlower: (id: FlowerId) => void;
   resetView: () => void;
   enterFinaleView: () => void;
@@ -38,7 +39,7 @@ interface ConservatoryCanvasProps {
   onSelectInteractive: (id: InteractiveId) => void;
   onLoadProgress?: (progress: number, ready: boolean) => void;
   onEntranceError: () => void;
-  onBouquetReady?: () => void;
+  onBouquetStatus: (status: BouquetStatus) => void;
   onKeepsakeFlipChange?: (flipped: boolean) => void;
 }
 
@@ -54,7 +55,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
   onSelectInteractive,
   onLoadProgress,
   onEntranceError,
-  onBouquetReady,
+  onBouquetStatus,
   onKeepsakeFlipChange,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -70,7 +71,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     onSelectInteractive,
     onLoadProgress,
     onEntranceError,
-    onBouquetReady,
+    onBouquetStatus,
     onKeepsakeFlipChange,
   });
 
@@ -84,7 +85,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     onSelectInteractive,
     onLoadProgress,
     onEntranceError,
-    onBouquetReady,
+    onBouquetStatus,
     onKeepsakeFlipChange,
   };
 
@@ -228,15 +229,15 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     const bouquet = buildBlenderBouquet(
       bouquetUrl,
       lifetime.signal,
-      () => {
+      status => {
         if (lifetime.signal.aborted) return;
+        callbacksRef.current.onBouquetStatus(status);
+        if (status !== 'ready') return;
         bouquetLoaded = true;
         preloadMemories();
         // Pre-warm shaders & upload VBO/IBO buffers silently (bouquet.castShadow is false so ZERO shadow re-bake needed!)
         bouquetPrewarmFrames = 1;
-        callbacksRef.current.onBouquetReady?.();
       },
-      undefined,
       isCompact,
     );
     bouquet.root.position.set(0, 0.95, 0);
@@ -260,7 +261,6 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
 
     const doEnterConservatory = () => {
       if (!reportedReady || stageRef.current !== 'outside') return;
-      bouquet.startLoading?.();
       audio.unlock();
       audio.playDoorEnter();
       callbacksRef.current.onStageChange('entering');
@@ -364,6 +364,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     controllerRef.current = {
       enterConservatory: doEnterConservatory,
       replayJourney: doReplayJourney,
+      retryBouquet: () => bouquet.startLoading?.(),
       focusFlower: doFocusFlower,
       resetView: doResetView,
       enterFinaleView: doEnterFinale,
@@ -430,11 +431,13 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       const h = host.clientHeight || window.innerHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, maxDpr);
+      const ratioChanged = renderer.getPixelRatio() !== pixelRatio;
+      if (ratioChanged) renderer.setPixelRatio(pixelRatio);
       renderer.setSize(w, h);
       if (composer && bloomPass) {
         composer.setSize(w, h);
-        composer.setPixelRatio(renderer.getPixelRatio());
+        if (ratioChanged) composer.setPixelRatio(pixelRatio);
         bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
       }
     };
@@ -445,15 +448,21 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     let rafId = 0;
     let smoothLitRatio = 0;
 
-    const animate = () => {
+    let lastFrameTime = -Infinity;
+    const animate = (now = performance.now()) => {
       rafId = requestAnimationFrame(animate);
       if (!entranceAttached) return;
-      const dt = Math.min(clock.getDelta(), 0.05);
+      const isFinale = stageRef.current === 'finale';
+      // The letter scrolls in the DOM. Its slowly orbiting backdrop only
+      // needs occasional frames while the user is reading on a phone.
+      if (isCompact && isFinale && now - lastFrameTime < 1000 / 15) return;
+      lastFrameTime = now;
+      const frameSeconds = clock.getDelta();
+      const dt = Math.min(frameSeconds, isFinale ? 0.1 : 0.05);
       const elapsed = clock.elapsedTime;
 
       const targetLitRatio = Math.min(1, litRef.current.size / 7);
       smoothLitRatio += (targetLitRatio - smoothLitRatio) * Math.min(1, dt * 2.2);
-      const isFinale = stageRef.current === 'finale';
 
       // Atmospheric perspective haze matching the Monet sky dome across morning -> twilight -> night
       if (smoothLitRatio < 0.5) {
@@ -484,7 +493,10 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       butterfly.update(elapsed, dt, stageRef.current, jProgress, smoothLitRatio);
       butterfly.getWorldPosition(butterflyVec);
 
-      cameraRig.update(dt, elapsed, butterflyVec);
+      // Follow the journey timeline even when a phone renders below 20 fps.
+      // Limit the jump after a suspended tab without slowing ordinary walking.
+      const cameraStep = stageRef.current === 'entering' ? Math.min(frameSeconds, 0.25) : dt;
+      cameraRig.update(cameraStep, elapsed, butterflyVec);
       keepsake.update(elapsed, dt, camera);
       garden.setDoorOpen(jProgress);
       garden.updateLighting(smoothLitRatio, elapsed, dt, isFinale);

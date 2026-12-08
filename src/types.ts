@@ -14,6 +14,7 @@ export type PropId = 'watering-can' | 'music-box';
 export type InteractiveId = FlowerId | 'ribbon' | 'door' | 'butterfly' | 'keepsake-card' | PropId;
 
 export type SceneStage = 'outside' | 'entering' | 'inside' | 'inspecting' | 'finale';
+export type BouquetStatus = 'loading' | 'ready' | 'error';
 
 export interface MemoryItem {
   id: FlowerId;

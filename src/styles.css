@@ -223,6 +223,17 @@ body,
   transform: translateX(-50%) translateY(0);
 }
 
+.bouquet-retry {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 @keyframes softBreathe {
   0%,
   100% {
