@@ -46,7 +46,7 @@ export const FinaleLetter: React.FC<FinaleLetterProps> = ({ open, onClose }) => 
         <div className={COUPLE_CONFIG.finalePhoto ? 'finale-body-grid' : 'finale-body-single'}>
           {COUPLE_CONFIG.finalePhoto && (
             <div className="finale-photo-wrap">
-              <img src={COUPLE_CONFIG.finalePhoto} alt="百日纪念" />
+              <img src={COUPLE_CONFIG.finalePhoto} crossOrigin="anonymous" alt="百日纪念" />
               <span className="finale-photo-note">{COUPLE_CONFIG.startDate}</span>
             </div>
           )}

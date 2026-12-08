@@ -61,7 +61,7 @@ interface PetalAgent {
   scale: number;
 }
 
-export function buildParticles(): ParticlesHandle {
+export function buildParticles(isCompact = false): ParticlesHandle {
   const root = new THREE.Group();
   root.name = 'MonetGardenParticles';
   const glowTex = createSoftGlowTexture();
@@ -69,7 +69,7 @@ export function buildParticles(): ParticlesHandle {
   // =========================================================================
   // 1. WINDBLOWN 3D BOTANICAL PETALS (Ivory, Ice-Cerulean & Mint drifting on breeze)
   // =========================================================================
-  const PETAL_COUNT = 36;
+  const PETAL_COUNT = isCompact ? 22 : 36;
   const petalGeo = createPetalGeometry();
   const petalMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -123,7 +123,7 @@ export function buildParticles(): ParticlesHandle {
   // =========================================================================
   // 2. SUNLIT POLLEN MOTES & DUSK GARDEN FIREFLIES (across meadow + pavilion!)
   // =========================================================================
-  const MOTE_COUNT = 168;
+  const MOTE_COUNT = isCompact ? 96 : 168;
   const motePos = new Float32Array(MOTE_COUNT * 3);
   const moteColors = new Float32Array(MOTE_COUNT * 3);
   const moteBase = new Float32Array(MOTE_COUNT * 3);
@@ -141,9 +141,9 @@ export function buildParticles(): ParticlesHandle {
     let x: number;
     let z: number;
     let y: number;
-    if (i >= 136) {
+    if (i >= MOTE_COUNT - 32) {
       const angle = Math.random() * Math.PI * 2;
-      const overPond = i < 152;
+      const overPond = i < MOTE_COUNT - 16;
       const radius = overPond ? Math.sqrt(Math.random()) : 8 + Math.random() * 8;
       x = overPond ? 3.9 + 3.2 * radius * Math.cos(angle) : radius * Math.cos(angle);
       z = overPond ? 8.6 + 2.1 * radius * Math.sin(angle) : radius * Math.sin(angle);
@@ -201,7 +201,7 @@ export function buildParticles(): ParticlesHandle {
   // =========================================================================
   // 3. OVERHEAD STARFIELD CANOPY (emerges gently as the 7 memories light up)
   // =========================================================================
-  const STAR_COUNT = 520;
+  const STAR_COUNT = isCompact ? 320 : 520;
   const starPos = new Float32Array(STAR_COUNT * 3);
   const starColors = new Float32Array(STAR_COUNT * 3);
   for (let i = 0; i < STAR_COUNT; i++) {
@@ -270,6 +270,7 @@ export function buildParticles(): ParticlesHandle {
   root.add(burstPoints);
 
   let burstCursor = 0;
+  let moteUpdateFrame = 0;
 
   return {
     root,
@@ -315,8 +316,9 @@ export function buildParticles(): ParticlesHandle {
       petalMesh.instanceMatrix.needsUpdate = true;
 
       // 2. Swirling sunlit pollen -> glowing golden-aqua fireflies at dusk/night
+      const updateMotes = !isCompact || (moteUpdateFrame++ % 2 === 0);
       const posAttr = moteGeo.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < MOTE_COUNT; i++) {
+      if (updateMotes) for (let i = 0; i < MOTE_COUNT; i++) {
         const ph = motePhase[i];
         const bx = moteBase[i * 3];
         const by = moteBase[i * 3 + 1];
@@ -332,9 +334,10 @@ export function buildParticles(): ParticlesHandle {
           bz + Math.cos(elapsed * speed * 0.85 + ph) * 0.28,
         );
       }
-      posAttr.needsUpdate = true;
-
-      moteGeo.attributes.color.needsUpdate = true;
+      if (updateMotes) {
+        posAttr.needsUpdate = true;
+        moteGeo.attributes.color.needsUpdate = true;
+      }
       moteMat.opacity = THREE.MathUtils.lerp(0.68, 0.95, isFinale ? 1 : r);
       moteMat.size = THREE.MathUtils.lerp(0.095, 0.145, isFinale ? 1 : r);
       starMat.opacity = THREE.MathUtils.lerp(0.52, 0.88, THREE.MathUtils.smoothstep(r, 0.22, 1.0));

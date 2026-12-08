@@ -240,18 +240,13 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
   // =========================================================================
   // 1. HERO SCULPTED BOUQUET PETAL (Porcelain-ivory & moonlit glacier-blue lily petal)
   // =========================================================================
-  const heroPetalMat = new THREE.MeshPhysicalMaterial({
+  const heroPetalMat = new THREE.MeshStandardMaterial({
     map: petalTex,
     emissiveMap: petalTex,
     emissive: new THREE.Color(0xa6ddff),
     emissiveIntensity: 0.42,
     roughness: 0.34,
     metalness: 0.02,
-    sheen: 0.75,
-    sheenRoughness: 0.42,
-    sheenColor: new THREE.Color(0xc8f4ea),
-    iridescence: 0.32,
-    iridescenceThicknessRange: [140, 320],
     transparent: true,
     opacity: 0.96,
     side: THREE.DoubleSide,
@@ -581,7 +576,7 @@ export function buildGuidingButterfly(): GuidingButterflyHandle {
       if (pushRibbon) ribbonAccum %= 0.024;
       updateSilkRibbons(actor.position, elapsed, dt, stage === 'entering', pushRibbon);
       for (const cp of companionPetals) {
-        const mat = cp.mesh.material as THREE.MeshPhysicalMaterial;
+        const mat = cp.mesh.material as THREE.MeshStandardMaterial;
         mat.opacity = inspectFade;
       }
 

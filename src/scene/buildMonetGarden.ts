@@ -421,39 +421,47 @@ function buildMonetWaterPond(rng: () => number) {
   const padGeo = new THREE.ShapeGeometry(padShape, 18);
   padGeo.rotateX(-Math.PI / 2);
 
+  const pads = new THREE.InstancedMesh(padGeo, padMat, 24);
+  pads.receiveShadow = true;
+  const petalGeo = new THREE.ConeGeometry(0.032, 0.095, 5);
+  const ivoryPetals = new THREE.InstancedMesh(petalGeo, lilyPetalIvory, 56);
+  const blushPetals = new THREE.InstancedMesh(petalGeo, lilyPetalBlush, 56);
+  const centers = new THREE.InstancedMesh(new THREE.SphereGeometry(0.025, 8, 8), lilyCenterMat, 8);
+  const part = new THREE.Object3D();
+  group.add(pads, ivoryPetals, blushPetals, centers);
   for (let i = 0; i < 24; i++) {
     const a = rng() * Math.PI * 2;
     const rad = Math.sqrt(rng()) * 0.76;
     const px = POND_CENTER_X + Math.cos(a) * POND_RX * rad;
     const pz = POND_CENTER_Z + Math.sin(a) * POND_RZ * rad;
     const scale = 0.16 + rng() * 0.22;
-    const pad = new THREE.Mesh(padGeo, padMat);
-    pad.position.set(px, POND_WATER_Y + 0.012, pz);
-    pad.rotation.y = rng() * Math.PI * 2;
-    pad.scale.setScalar(scale);
-    pad.receiveShadow = true;
-    group.add(pad);
+    part.position.set(px, POND_WATER_Y + 0.012, pz);
+    part.rotation.set(0, rng() * Math.PI * 2, 0);
+    part.scale.setScalar(scale);
+    part.updateMatrix();
+    pads.setMatrixAt(i, part.matrix);
 
     // Put a delicate blooming sculpted water lily atop ~1/3 of the pads
     if (i % 3 === 0) {
-      const lily = new THREE.Group();
-      lily.position.set(px, POND_WATER_Y + 0.022, pz);
-      const mat = i % 6 === 0 ? lilyPetalBlush : lilyPetalIvory;
+      const petals = i % 6 === 0 ? blushPetals : ivoryPetals;
+      let slot = Math.floor(i / 6) * 14;
+      part.scale.set(1, 1, 0.35);
       for (let ring = 0; ring < 2; ring++) {
         const count = ring === 0 ? 8 : 6;
         for (let p = 0; p < count; p++) {
           const pa = (p / count) * Math.PI * 2 + ring * 0.4;
-          const pet = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.095, 5), mat);
-          pet.scale.set(1.0, 1.0, 0.35);
-          pet.position.set(Math.cos(pa) * (0.042 - ring * 0.016), 0.025 + ring * 0.012, Math.sin(pa) * (0.042 - ring * 0.016));
-          pet.rotation.set(0, -pa, -(ring === 0 ? 1.05 : 0.62));
-          lily.add(pet);
+          part.position.set(px + Math.cos(pa) * (0.042 - ring * 0.016),
+            POND_WATER_Y + 0.047 + ring * 0.012, pz + Math.sin(pa) * (0.042 - ring * 0.016));
+          part.rotation.set(0, -pa, -(ring === 0 ? 1.05 : 0.62));
+          part.updateMatrix();
+          petals.setMatrixAt(slot++, part.matrix);
         }
       }
-      const center = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), lilyCenterMat);
-      center.position.y = 0.028;
-      lily.add(center);
-      group.add(lily);
+      part.position.set(px, POND_WATER_Y + 0.05, pz);
+      part.rotation.set(0, 0, 0);
+      part.scale.setScalar(1);
+      part.updateMatrix();
+      centers.setMatrixAt(i / 3, part.matrix);
     }
   }
 
@@ -577,6 +585,7 @@ function injectBotanicalWind(
 export function buildMonetGarden(
   signal: AbortSignal,
   fogColor: THREE.Color,
+  isCompact: boolean,
   onAssetsUpdated?: () => void,
   onAssetProgress?: (assetKey: 'sanctuary' | 'trees' | 'flora', ratio: number) => void,
 ): ConservatoryHandle {
@@ -806,7 +815,7 @@ export function buildMonetGarden(
   const archTopY = 3.55;
   place('archway',archX,archY,archZ,-.14);
   const lamps = [[-5.95,10.95],[-2.75,10.15],[-5.65,6.90],[-2.85,4.90],[-1.35,2.55],[.55,7.65]];
-  const litLampIndices = new Set([0, 2, 3, 5]);
+  const litLampIndices = new Set(isCompact ? [2, 3] : [0, 2, 3, 5]);
   const archLanternLights: THREE.PointLight[] = [];
   const glow = createSoftGlowTexture();
   const halos: THREE.Sprite[] = [];
@@ -836,7 +845,7 @@ export function buildMonetGarden(
     halo.position.set(x,y+1.24,z);
     halo.scale.setScalar(emitLight ? .78 : .96);
     root.add(halo);
-    if (emitLight) {
+    if (emitLight && !isCompact) {
       const light = new THREE.PointLight(0xffb45c,3.4,7.4,1.85);
       light.position.set(x,y+1.24,z);
       root.add(light);
@@ -922,10 +931,9 @@ export function buildMonetGarden(
   root.add(shadowify(pavilion, true, true));
 
   // =========================================================================
-  const isCompact = window.innerWidth < 768;
   const dummy = new THREE.Object3D();
   loadGLTFWithRetry(
-    './models/night_trees.opt.glb',
+    isCompact ? './models/night_trees.mobile.glb' : './models/night_trees.opt.glb',
     signal,
     ({scene}) => {
       if (signal.aborted) return;
@@ -968,7 +976,8 @@ export function buildMonetGarden(
     },
   );
 
-  const mist = Array.from({length:13}, (_,i) => {
+  const mistIndices = isCompact ? [0, 2, 5, 8, 11] : Array.from({ length: 13 }, (_, i) => i);
+  const mist = mistIndices.map((i) => {
     const a=i*2.4, radius=15+i%4*2;
     const x=i===0?POND_CENTER_X:radius*Math.cos(a);
     const z=i===0?POND_CENTER_Z:radius*Math.sin(a);
@@ -1090,7 +1099,7 @@ export function buildMonetGarden(
 
   // Elliptical colonies follow the stone bend and leave open intervals between beds.
   function drift(species:SpeciesKey,x:number,z:number,rx:number,rz:number,count:number,scale:number,tint?:number){
-    const n=Math.round(count*(isCompact?.69:1));
+    const n=Math.round(count*(isCompact?.56:1));
     for(let i=0;i<n;i++){
       const a=i*2.39996, radius=Math.sqrt((i+.5)/n);
       const px=x+rx*radius*Math.cos(a), pz=z+rz*radius*Math.sin(a);
@@ -1195,7 +1204,7 @@ export function buildMonetGarden(
     addPlant('wisteria_drape',Math.sin(a)*pavRadius,Math.cos(a)*pavRadius,.67,colH-.09);
   }
   loadGLTFWithRetry(
-    './models/garden_flora.opt.glb',
+    isCompact ? './models/garden_flora.mobile.glb' : './models/garden_flora.opt.glb',
     signal,
     (gltf) => {
       if(signal.aborted) return;
@@ -1260,25 +1269,36 @@ export function buildMonetGarden(
 
         const geo = bakeMeshWorldGeometry(src);
         const mat = speciesKey === 'wisteria_drape' ? hangingGardenMat : uprightGardenMat;
-        const inst = new THREE.InstancedMesh(geo, mat, list.length);
-        inst.name = `Instanced_${speciesKey}`;
-        inst.castShadow = shadowCastingFlora.has(speciesKey);
-        inst.receiveShadow = true;
-
-        for (let i = 0; i < list.length; i++) {
-          const p = list[i];
-          instDummy.position.set(p.x, p.y, p.z);
-          instDummy.rotation.set(p.rotX, p.rotY, p.rotZ);
-          instDummy.scale.set(p.sx, p.sy, p.sz);
-          instDummy.updateMatrix();
-          inst.setMatrixAt(i, instDummy.matrix);
-          tintColor.setHex(p.tintHex);
-          inst.setColorAt(i, tintColor);
+        // A single bounding sphere around a meadow-wide species keeps its
+        // entire population in the draw even when only one bed is on screen.
+        const beds = new Map<string, FlowerPlacement[]>();
+        for (const plant of list) {
+          const key = list.length >= 40
+            ? Math.floor(plant.x / 7) + ',' + Math.floor(plant.z / 7)
+            : 'all';
+          const bed = beds.get(key);
+          if (bed) bed.push(plant);
+          else beds.set(key, [plant]);
         }
-        inst.instanceMatrix.needsUpdate = true;
-        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        inst.computeBoundingSphere();
-        floraGroup.add(inst);
+        for (const bed of beds.values()) {
+          const inst = new THREE.InstancedMesh(geo, mat, bed.length);
+          inst.name = `Instanced_${speciesKey}`;
+          inst.castShadow = shadowCastingFlora.has(speciesKey);
+          inst.receiveShadow = true;
+          bed.forEach((p, i) => {
+            instDummy.position.set(p.x, p.y, p.z);
+            instDummy.rotation.set(p.rotX, p.rotY, p.rotZ);
+            instDummy.scale.set(p.sx, p.sy, p.sz);
+            instDummy.updateMatrix();
+            inst.setMatrixAt(i, instDummy.matrix);
+            tintColor.setHex(p.tintHex);
+            inst.setColorAt(i, tintColor);
+          });
+          inst.computeBoundingSphere();
+          // Include shader-driven movement at the edge of the camera frustum.
+          inst.boundingSphere!.radius += 0.5;
+          floraGroup.add(inst);
+        }
       }
       onAssetProgress?.('flora', 1);
       onAssetsUpdated?.();

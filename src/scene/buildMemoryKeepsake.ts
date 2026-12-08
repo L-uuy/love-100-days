@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { currentPhoto, loadPhoto } from './memoryPhotos';
 import type { FlowerId, MemoryItem } from '../types';
 
 export interface MemoryKeepsakeHandle {
   root: THREE.Group;
   hitMeshes: THREE.Object3D[];
   openMemory(memory: MemoryItem, flowerWorldPos: THREE.Vector3, index: number, total: number): void;
+  preloadMemories(memories: MemoryItem[]): void;
   dismiss(): void;
   toggleFlip(): boolean;
   isFlipped(): boolean;
@@ -20,6 +22,7 @@ const CARD_TEX_SCALE = 1.25; // 1050 x 1350 supersampled canvas for crisp 2x/3x 
 const CARD_ASPECT = CARD_W / CARD_H;
 const EYELET_PX_X = 56;
 const EYELET_PX_Y = 56;
+let grainCanvas: HTMLCanvasElement | null = null;
 
 const SERIF_STACK = '"Noto Serif SC", "STSong", "Songti SC", Georgia, serif';
 const KAI_STACK = '"KaiTi", "STKaiti", "Kaiti SC", "Noto Serif SC", "Songti SC", serif';
@@ -113,27 +116,34 @@ function mulberryRng(seed: number): () => number {
 }
 
 function addCottonPaperGrain(ctx: CanvasRenderingContext2D, seed: number): void {
-  const rng = mulberryRng(seed);
-  for (let i = 0; i < 6500; i++) {
-    const x = rng() * CARD_W;
-    const y = rng() * CARD_H;
-    const dark = rng() > 0.45;
-    ctx.fillStyle = dark ? 'rgba(124, 108, 82, 0.045)' : 'rgba(255, 253, 247, 0.065)';
-    ctx.fillRect(x, y, 1.4, 1.4);
+  if (!grainCanvas) {
+    grainCanvas = document.createElement('canvas');
+    grainCanvas.width = CARD_W;
+    grainCanvas.height = CARD_H;
+    const grainCtx = grainCanvas.getContext('2d')!;
+    const rng = mulberryRng(seed);
+    for (let i = 0; i < 6500; i++) {
+      const x = rng() * CARD_W;
+      const y = rng() * CARD_H;
+      const dark = rng() > 0.45;
+      grainCtx.fillStyle = dark ? 'rgba(124, 108, 82, 0.045)' : 'rgba(255, 253, 247, 0.065)';
+      grainCtx.fillRect(x, y, 1.4, 1.4);
+    }
+    // Delicate cotton paper fiber flecks
+    grainCtx.lineWidth = 0.7;
+    for (let i = 0; i < 220; i++) {
+      const x = rng() * CARD_W;
+      const y = rng() * CARD_H;
+      const len = 3 + rng() * 9;
+      const ang = rng() * Math.PI * 2;
+      grainCtx.strokeStyle = 'rgba(142, 126, 98, 0.05)';
+      grainCtx.beginPath();
+      grainCtx.moveTo(x, y);
+      grainCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      grainCtx.stroke();
+    }
   }
-  // Delicate cotton paper fiber flecks
-  ctx.lineWidth = 0.7;
-  for (let i = 0; i < 220; i++) {
-    const x = rng() * CARD_W;
-    const y = rng() * CARD_H;
-    const len = 3 + rng() * 9;
-    const ang = rng() * Math.PI * 2;
-    ctx.strokeStyle = 'rgba(142, 126, 98, 0.05)';
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-    ctx.stroke();
-  }
+  ctx.drawImage(grainCanvas, 0, 0);
 }
 
 function wrapCjkLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -681,8 +691,8 @@ function drawPolaroidPrint(
 function createFrontCardTexture(
   memory: MemoryItem,
   maxAnisotropy: number,
-  onAsyncImageReady?: () => void,
-): THREE.CanvasTexture {
+  isAlive: () => boolean,
+) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(CARD_W * CARD_TEX_SCALE);
   canvas.height = Math.round(CARD_H * CARD_TEX_SCALE);
@@ -707,7 +717,26 @@ function createFrontCardTexture(
   const pw = CARD_W - 108;
   const ph = 768;
 
-  paintBotanicalArtPlate(ctx, memory, px, py, pw, ph);
+  if (memory.photo) {
+    const linen = ctx.createLinearGradient(px, py, px + pw, py + ph);
+    linen.addColorStop(0, '#eee4d2');
+    linen.addColorStop(0.52, '#f8f1e4');
+    linen.addColorStop(1, '#e4dccb');
+    ctx.fillStyle = linen;
+    ctx.fillRect(px, py, pw, ph);
+    const moon = ctx.createRadialGradient(px + pw * .52, py + ph * .38, 8, px + pw * .52, py + ph * .38, pw * .56);
+    moon.addColorStop(0, 'rgba(255,255,255,.28)');
+    moon.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = moon;
+    ctx.fillRect(px, py, pw, ph);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(116, 102, 80, .48)';
+    ctx.font = `21px ${SERIF_STACK}`;
+    ctx.fillText('回忆显影中…', px + pw / 2, py + ph * .82);
+  } else {
+    paintBotanicalArtPlate(ctx, memory, px, py, pw, ph);
+  }
 
   ctx.strokeStyle = 'rgba(190, 158, 100, 0.68)';
   ctx.lineWidth = 2;
@@ -738,11 +767,14 @@ function createFrontCardTexture(
   tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
 
-  // Seamless async real-photo override (supports both single photo & paired dual-polaroid diptych!)
+  let refreshPhotos = () => {};
   if (memory.photo && memory.secondaryPhoto) {
-    let primaryImg: HTMLImageElement | null = null;
-    let secondaryImg: HTMLImageElement | null = null;
+    const primaryUrl = memory.photo;
+    const secondaryUrl = memory.secondaryPhoto;
+    let primaryImg = currentPhoto(primaryUrl);
+    let secondaryImg = currentPhoto(secondaryUrl);
     const renderDiptych = () => {
+      if (!isAlive()) return;
       ctx.save();
       ctx.beginPath();
       ctx.rect(px, py, pw, ph);
@@ -810,28 +842,28 @@ function createFrontCardTexture(
       ctx.strokeRect(px, py, pw, ph);
       drawBrassEyelet(ctx, CARD_W - EYELET_PX_X, EYELET_PX_Y);
       tex.needsUpdate = true;
-      onAsyncImageReady?.();
     };
 
-    const img1 = new Image();
-    img1.crossOrigin = 'anonymous';
-    img1.onload = () => {
-      primaryImg = img1;
-      renderDiptych();
+    if (primaryImg || secondaryImg) renderDiptych();
+    refreshPhotos = () => {
+      const upgrade = () => {
+        if (!isAlive()) return;
+        const first = currentPhoto(primaryUrl);
+        const second = currentPhoto(secondaryUrl);
+        if (first === primaryImg && second === secondaryImg) return;
+        primaryImg = first;
+        secondaryImg = second;
+        renderDiptych();
+      };
+      void loadPhoto(primaryUrl).then(upgrade);
+      void loadPhoto(secondaryUrl).then(upgrade);
     };
-    img1.src = memory.photo;
-
-    const img2 = new Image();
-    img2.crossOrigin = 'anonymous';
-    img2.onload = () => {
-      secondaryImg = img2;
-      renderDiptych();
-    };
-    img2.src = memory.secondaryPhoto;
   } else if (memory.photo) {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
+    const url = memory.photo;
+    let drawn: HTMLImageElement | null = null;
+    const drawPhoto = (img: HTMLImageElement | null) => {
+      if (!isAlive() || !img || img === drawn) return;
+      drawn = img;
       const [fx, fy] = memory.photoFocus ?? [0.5, 0.45];
       ctx.save();
       ctx.beginPath();
@@ -850,12 +882,12 @@ function createFrontCardTexture(
       ctx.strokeRect(px, py, pw, ph);
       drawBrassEyelet(ctx, CARD_W - EYELET_PX_X, EYELET_PX_Y);
       tex.needsUpdate = true;
-      onAsyncImageReady?.();
     };
-    img.src = memory.photo;
+    drawPhoto(currentPhoto(url));
+    refreshPhotos = () => { void loadPhoto(url).then(drawPhoto); };
   }
 
-  return tex;
+  return { texture: tex, refreshPhotos };
 }
 
 function createBackCardTexture(
@@ -1065,7 +1097,7 @@ function createSculptedPetalGeometry(): THREE.BufferGeometry {
 
 interface PetalTrack {
   mesh: THREE.Mesh;
-  mat: THREE.MeshPhysicalMaterial;
+  mat: THREE.MeshStandardMaterial;
   delay: number;
   duration: number;
   scale: number;
@@ -1303,6 +1335,7 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
   });
 
   const ribbonAttrs: THREE.BufferAttribute[] = [];
+  const ribbonNormalAttrs: THREE.BufferAttribute[] = [];
   const ribbonGeos: THREE.BufferGeometry[] = [];
   for (let r = 0; r < 2; r++) {
     const pos = new Float32Array((RIBBON_SEGS + 1) * 2 * 3);
@@ -1322,13 +1355,18 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
     const geo = new THREE.BufferGeometry();
     const attr = new THREE.BufferAttribute(pos, 3);
     attr.setUsage(THREE.DynamicDrawUsage);
+    const normals = new Float32Array(pos.length);
+    const normalAttr = new THREE.BufferAttribute(normals, 3);
+    normalAttr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', attr);
+    geo.setAttribute('normal', normalAttr);
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(indices);
     const mesh = new THREE.Mesh(geo, ribbonMat);
     mesh.frustumCulled = false;
     pivot.add(mesh);
     ribbonAttrs.push(attr);
+    ribbonNormalAttrs.push(normalAttr);
     ribbonGeos.push(geo);
   }
 
@@ -1359,15 +1397,14 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
   for (let i = 0; i < 9; i++) {
     const isCompanion = i >= 6;
     const slot = isCompanion ? companionSlots[i - 6] : [0, 0, 0];
-    const mat = new THREE.MeshPhysicalMaterial({
+    const mat = new THREE.MeshStandardMaterial({
+      map: getPetalTex(FLOWER_PALETTES['blue-lily'].petalEdge, FLOWER_PALETTES['blue-lily'].petalMid, FLOWER_PALETTES['blue-lily'].petalBase),
+      emissiveMap: getPetalTex(FLOWER_PALETTES['blue-lily'].petalEdge, FLOWER_PALETTES['blue-lily'].petalMid, FLOWER_PALETTES['blue-lily'].petalBase),
       color: 0xffffff,
       roughness: 0.36,
       metalness: 0.0,
-      sheen: 0.65,
-      sheenRoughness: 0.45,
-      sheenColor: new THREE.Color(0xdcf0ff),
       emissive: new THREE.Color(0x88c4f4),
-      emissiveIntensity: 0.24,
+      emissiveIntensity: 0.28,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -1464,11 +1501,17 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
   // =========================================================================
   // 4. STATE & PRE-ALLOCATED SCRATCH VECTORS (ZERO PER-FRAME ALLOCATIONS!)
   // =========================================================================
-  const cardTexCache = new Map<FlowerId, { front: THREE.CanvasTexture; back: THREE.CanvasTexture }>();
+  const cardTexCache = new Map<FlowerId, {
+    front: ReturnType<typeof createFrontCardTexture>;
+    back: THREE.CanvasTexture;
+  }>();
+  let disposed = false;
   let active = false;
   let dismissing = false;
   let dismissElapsed = 0;
   let openElapsed = 0;
+  let openedAt = 0;
+  let revealDuration = 0.7;
   let revealProgress = 0;
   let flipped = false;
   let flipAngle = 0;
@@ -1524,14 +1567,27 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
 
   const applyCardTextures = (memory: MemoryItem, index: number, total: number) => {
     let pair = cardTexCache.get(memory.id);
-    if (!pair) {
+    if (pair) {
+      cardTexCache.delete(memory.id);
+    } else {
+      const oldest = cardTexCache.keys().next().value;
+      if (cardTexCache.size >= 2 && oldest !== undefined) {
+        const evicted = cardTexCache.get(oldest)!;
+        cardTexCache.delete(oldest);
+        evicted.front.texture.dispose();
+        evicted.back.dispose();
+      }
+      // The first synchronous draw is valid before registration. Later
+      // decodes must still belong to this copy of the card.
+      const isAlive = () => !disposed && (!pair || cardTexCache.get(memory.id) === pair);
       pair = {
-        front: createFrontCardTexture(memory, maxAnisotropy),
+        front: createFrontCardTexture(memory, maxAnisotropy, isAlive),
         back: createBackCardTexture(memory, index, total, maxAnisotropy),
       };
-      cardTexCache.set(memory.id, pair);
     }
-    frontMat.uniforms.uMap.value = pair.front;
+    cardTexCache.set(memory.id, pair);
+    pair.front.refreshPhotos();
+    frontMat.uniforms.uMap.value = pair.front.texture;
     backMat.uniforms.uMap.value = pair.back;
     frontMat.uniforms.uGlowColor.value.set(memory.glowColor);
     backMat.uniforms.uGlowColor.value.set(memory.glowColor);
@@ -1551,8 +1607,6 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
       mat.map = useAlt ? altTex : mainTex;
       mat.emissiveMap = mat.map;
       mat.emissive.set(useAlt && palette.altPetalEdge ? palette.altPetalEdge : memory.glowColor);
-      mat.sheenColor.set(memory.glowColor);
-      mat.needsUpdate = true;
     }
 
     ribbonUniforms.uTipColor.value.setHex(palette.ribbonTip);
@@ -1563,7 +1617,21 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
     root,
     hitMeshes: [hitMesh],
 
+    preloadMemories(memories) {
+      const urls = [...new Set(memories.flatMap(memory =>
+        [memory.photo, memory.secondaryPhoto].filter((url): url is string => Boolean(url))
+      ))];
+      let next = 0;
+      const worker = async () => {
+        while (!disposed && next < urls.length) await loadPhoto(urls[next++]);
+      };
+      void worker();
+      void worker();
+    },
+
     openMemory(memory, flowerWorldPos, index, total) {
+      revealDuration = active ? 0.32 : 0.7;
+      openedAt = performance.now();
       currentMemory = memory;
       currentIndex = index;
       currentTotal = total;
@@ -1623,7 +1691,7 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
 
     refreshFonts() {
       for (const pair of cardTexCache.values()) {
-        pair.front.dispose();
+        pair.front.texture.dispose();
         pair.back.dispose();
       }
       cardTexCache.clear();
@@ -1649,9 +1717,8 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
           return;
         }
       } else if (active) {
-        openElapsed += dt;
-        // Reveal starts softly as first petals sweep across (~0.18s) and completes smoothly by ~1.35s
-        const rawReveal = THREE.MathUtils.clamp((openElapsed - 0.16) / 1.18, 0, 1);
+        openElapsed = (performance.now() - openedAt) / 1000;
+        const rawReveal = Math.min(1, openElapsed / revealDuration);
         revealProgress = rawReveal * rawReveal * (3 - 2 * rawReveal);
       }
 
@@ -1797,9 +1864,14 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
           arr[off + 3] = cx + taper * ct * 0.82;
           arr[off + 4] = cy + taper * 0.35;
           arr[off + 5] = cz + taper * st * 0.75;
+          const normalOff = i * 6;
+          const nx = -st, nz = ct;
+          const normalArr = ribbonNormalAttrs[r].array as Float32Array;
+          normalArr[normalOff] = nx; normalArr[normalOff + 1] = 0; normalArr[normalOff + 2] = nz;
+          normalArr[normalOff + 3] = nx; normalArr[normalOff + 4] = 0; normalArr[normalOff + 5] = nz;
         }
         ribbonAttrs[r].needsUpdate = true;
-        ribbonGeos[r].computeVertexNormals();
+        ribbonNormalAttrs[r].needsUpdate = true;
       }
 
       // 6. World-space 9 swirling flower-matched petals erupting from the intact bouquet!
@@ -1953,8 +2025,9 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
     },
 
     dispose() {
+      disposed = true;
       for (const pair of cardTexCache.values()) {
-        pair.front.dispose();
+        pair.front.texture.dispose();
         pair.back.dispose();
       }
       cardTexCache.clear();

@@ -35,6 +35,7 @@ export function createInteractionController(options: InteractionOptions): { disp
   const presses = new Map<number, Press>();
   const previousCursor = domElement.style.cursor;
   let hovered: InteractiveId | null = null;
+  let lastHoverPick = -Infinity;
 
   function isBouquetStage(stage: SceneStage): boolean {
     return stage === 'inside' || stage === 'inspecting' || stage === 'finale';
@@ -127,9 +128,13 @@ export function createInteractionController(options: InteractionOptions): { disp
     if (press && (press.cancelled || press.travel >= TAP_TRAVEL)) {
       showHover(null, stage === 'inside');
     } else if (event.pointerType !== 'touch') {
-      const picked = pick(event, stage);
-      if (picked === 'keepsake-card') options.onPointerNdc?.(pointer.x, pointer.y);
-      showHover(picked);
+      const now = performance.now();
+      if (now - lastHoverPick >= 32) {
+        lastHoverPick = now;
+        const picked = pick(event, stage);
+        if (picked === 'keepsake-card') options.onPointerNdc?.(pointer.x, pointer.y);
+        showHover(picked);
+      }
     }
   }
 

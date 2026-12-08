@@ -107,21 +107,20 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
 
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 120);
 
-    // === Renderer: Direct hardware-MSAA 2x Retina on mobile for razor-sharp card text & 60 FPS walk;
-    // Cinema Bloom composer (with 4x MSAA & zero blur!) on desktop ===
-    const isCompact = width < 768;
+    // Phones use the antialiased drawing buffer directly, including in landscape.
+    const isCompact = width < 768 || (Math.min(width, height) < 768 && matchMedia('(pointer: coarse)').matches);
     const useComposer = !isCompact;
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
     });
-    const maxDpr = isCompact ? 2.0 : 1.75;
+    const maxDpr = 1.75;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = isCompact ? 1.02 : 0.97;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isCompact ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     // Static moonlight shadows: bake once as each GLB finishes loading instead of re-drawing 1M+ tris every frame!
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
@@ -175,15 +174,19 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       }
     };
 
-    // Two-stage mobile-first loading:
-    // Stage 1 tracks ONLY the 3 lightweight Act-1 entrance GLBs (~1.29 MB gzipped total)
-    // so the moonlit meadow opens in ~1-3s on 5G; bouquet.opt.glb (~2.58 MB gzipped)
-    // then streams silently in the background with 100% uncontended bandwidth!
-    const entranceWeights = { sanctuary: 1.22, flora: 0.52, trees: 0.39 };
+    // The bouquet streams independently of the three assets required at the gate.
+    const entranceWeights = { sanctuary: 1.22, flora: isCompact ? 0.27 : 0.52, trees: isCompact ? 0.24 : 0.39 };
     const assetState = { sanctuary: 0, flora: 0, trees: 0 };
     const entranceTotal = entranceWeights.sanctuary + entranceWeights.flora + entranceWeights.trees;
     let lastReportedPct = -1;
     let reportedReady = false;
+    let bouquetLoaded = false;
+    let memoriesPreloaded = false;
+    const preloadMemories = () => {
+      if (!reportedReady || !bouquetLoaded || memoriesPreloaded || lifetime.signal.aborted) return;
+      memoriesPreloaded = true;
+      keepsake.preloadMemories(MEMORIES);
+    };
     const reportAsset = (key: keyof typeof assetState, ratio: number) => {
       if (lifetime.signal.aborted) return;
       assetState[key] = Math.max(assetState[key], Math.min(1, ratio));
@@ -201,12 +204,13 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         lastReportedPct = pct;
         reportedReady = ready;
         callbacksRef.current.onLoadProgress?.(weighted, ready);
+        if (ready) preloadMemories();
       }
     };
 
     // === Monet Secret Garden + Luminous Guiding Petal Flock + Hero Blender Bouquet + Particles ===
     let bouquetPrewarmFrames = 0;
-    const garden = buildMonetGarden(lifetime.signal, fog.color, requestShadowBake, reportAsset);
+    const garden = buildMonetGarden(lifetime.signal, fog.color, isCompact, requestShadowBake, reportAsset);
     const butterfly = buildGuidingButterfly();
     const keepsake = buildMemoryKeepsake(renderer.capabilities.getMaxAnisotropy());
     scene.add(keepsake.root);
@@ -221,6 +225,8 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       lifetime.signal,
       () => {
         if (lifetime.signal.aborted) return;
+        bouquetLoaded = true;
+        preloadMemories();
         // Pre-warm shaders & upload VBO/IBO buffers silently (bouquet.castShadow is false so ZERO shadow re-bake needed!)
         bouquetPrewarmFrames = 1;
         callbacksRef.current.onBouquetReady?.();
@@ -235,7 +241,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         object.receiveShadow = true;
       }
     });
-    const particles = buildParticles();
+    const particles = buildParticles(isCompact);
     scene.add(garden.root, butterfly.root, bouquet.root, particles.root);
 
     const audio = createConservatoryAudio();
@@ -307,6 +313,16 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         butterfly.setFlowerTarget(null);
       }
     };
+    let lastSyncedHover: InteractiveId | null = null;
+    let lastSyncedSelected: FlowerId | null = null;
+    let lastSyncedLitCount = -1;
+    const syncAnchorStatesIfChanged = () => {
+      if (lastSyncedHover === hoveredRef.current && lastSyncedSelected === selectedRef.current && lastSyncedLitCount === litRef.current.size) return;
+      lastSyncedHover = hoveredRef.current;
+      lastSyncedSelected = selectedRef.current;
+      lastSyncedLitCount = litRef.current.size;
+      syncAnchorStates();
+    };
 
     const doFocusFlower = (id: FlowerId) => {
       audio.unlock();
@@ -367,7 +383,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       onHoverChange: (id) => {
         keepsake.setCardHover(id === 'keepsake-card');
         hoveredRef.current = id;
-        syncAnchorStates();
+        syncAnchorStatesIfChanged();
         callbacksRef.current.onHoverChange(id);
         if (
           id &&
@@ -410,7 +426,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       const h = host.clientHeight || window.innerHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 2.0 : 1.75));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
       renderer.setSize(w, h);
       if (composer && bloomPass) {
         composer.setSize(w, h);
@@ -467,7 +483,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       keepsake.update(elapsed, dt, camera);
       garden.setDoorOpen(jProgress);
       garden.updateLighting(smoothLitRatio, elapsed, dt, isFinale);
-      syncAnchorStates();
+      syncAnchorStatesIfChanged();
       bouquet.update(elapsed, dt, smoothLitRatio);
       particles.update(elapsed, dt, smoothLitRatio, isFinale);
 
