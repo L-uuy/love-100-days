@@ -597,6 +597,86 @@ function drawBrassEyelet(ctx: CanvasRenderingContext2D, cx: number, cy: number):
   ctx.fill();
 }
 
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  fx = 0.5,
+  fy = 0.45,
+): void {
+  const scale = Math.max(dw / img.width, dh / img.height);
+  const sw = dw / scale;
+  const sh = dh / scale;
+  const sx = THREE.MathUtils.clamp(img.width * fx - sw * 0.5, 0, Math.max(0, img.width - sw));
+  const sy = THREE.MathUtils.clamp(img.height * fy - sh * 0.5, 0, Math.max(0, img.height - sh));
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+function drawPolaroidPrint(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  cx: number,
+  cy: number,
+  frameW: number,
+  frameH: number,
+  angleRad: number,
+  fx: number,
+  fy: number,
+  caption: string,
+): void {
+  const pad = 12;
+  const bottomLip = 46;
+  const imgW = frameW - pad * 2;
+  const imgH = frameH - pad - bottomLip;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angleRad);
+
+  // Soft archival drop shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(10, 20, 32, 0.36)';
+  ctx.shadowBlur = 22;
+  ctx.shadowOffsetX = 4;
+  ctx.shadowOffsetY = 9;
+  const paperGrad = ctx.createLinearGradient(-frameW / 2, -frameH / 2, frameW / 2, frameH / 2);
+  paperGrad.addColorStop(0, '#fcfaf4');
+  paperGrad.addColorStop(1, '#f1eadc');
+  ctx.fillStyle = paperGrad;
+  ctx.fillRect(-frameW / 2, -frameH / 2, frameW, frameH);
+  ctx.restore();
+
+  // Photo inset clipped cleanly inside the polaroid mat
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-frameW / 2 + pad, -frameH / 2 + pad, imgW, imgH);
+  ctx.clip();
+  drawCoverImage(ctx, img, -frameW / 2 + pad, -frameH / 2 + pad, imgW, imgH, fx, fy);
+  ctx.restore();
+
+  // Hairline inner photo edge & subtle gold outer border
+  ctx.strokeStyle = 'rgba(164, 138, 92, 0.32)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(-frameW / 2 + pad, -frameH / 2 + pad, imgW, imgH);
+  ctx.strokeStyle = 'rgba(188, 158, 108, 0.42)';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(-frameW / 2, -frameH / 2, frameW, frameH);
+
+  // Delicate handwritten polaroid lip caption
+  if (caption) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#4e606e';
+    ctx.font = `17px ${KAI_STACK}`;
+    ctx.fillText(caption, 0, frameH / 2 - bottomLip * 0.52);
+  }
+
+  ctx.restore();
+}
+
 function createFrontCardTexture(
   memory: MemoryItem,
   maxAnisotropy: number,
@@ -654,25 +734,110 @@ function createFrontCardTexture(
   tex.anisotropy = maxAnisotropy;
   tex.needsUpdate = true;
 
-  // Seamless async real-photo override if configured
-  if (memory.photo) {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const scale = Math.max(pw / img.width, ph / img.height);
-      const sw = pw / scale;
-      const sh = ph / scale;
-      const sx = (img.width - sw) * 0.5;
-      const sy = (img.height - sh) * 0.5;
+  // Seamless async real-photo override (supports both single photo & paired dual-polaroid diptych!)
+  if (memory.photo && memory.secondaryPhoto) {
+    let primaryImg: HTMLImageElement | null = null;
+    let secondaryImg: HTMLImageElement | null = null;
+    const renderDiptych = () => {
       ctx.save();
       ctx.beginPath();
       ctx.rect(px, py, pw, ph);
       ctx.clip();
-      ctx.drawImage(img, sx, sy, sw, sh, px, py, pw, ph);
-      // Soft dreamy corner feather
-      const vig = ctx.createRadialGradient(px + pw / 2, py + ph / 2, pw * 0.34, px + pw / 2, py + ph / 2, pw * 0.78);
-      vig.addColorStop(0, 'rgba(255, 248, 232, 0.03)');
-      vig.addColorStop(1, 'rgba(248, 244, 235, 0.24)');
+
+      // Dreamy moonlit blue-slate archival mat behind the two tilted polaroid prints
+      const matBg = ctx.createLinearGradient(px, py, px + pw, py + ph);
+      matBg.addColorStop(0.0, '#1b344d');
+      matBg.addColorStop(0.5, '#274966');
+      matBg.addColorStop(1.0, '#182f46');
+      ctx.fillStyle = matBg;
+      ctx.fillRect(px, py, pw, ph);
+
+      // Soft warm candlelight & moonlight bokeh accents behind the prints
+      const rng = mulberryRng(7849);
+      for (let i = 0; i < 18; i++) {
+        const bx = px + 30 + rng() * (pw - 60);
+        const by = py + 30 + rng() * (ph - 60);
+        const br = 8 + rng() * 24;
+        const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        const warm = i % 2 === 0;
+        g.addColorStop(0, warm ? 'rgba(255, 232, 184, 0.32)' : 'rgba(184, 228, 255, 0.28)');
+        g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const [fx1, fy1] = memory.photoFocus ?? [0.5, 0.42];
+      const [fx2, fy2] = memory.secondaryPhotoFocus ?? [0.5, 0.46];
+      // Staggered non-blocking editorial layout: both portraits, bouquet & cake stay 100% clear!
+      if (primaryImg) {
+        drawPolaroidPrint(
+          ctx,
+          primaryImg,
+          px + 196,
+          py + 258,
+          362,
+          456,
+          -0.045,
+          fx1,
+          fy1,
+          memory.photoCaption,
+        );
+      }
+      if (secondaryImg) {
+        drawPolaroidPrint(
+          ctx,
+          secondaryImg,
+          px + 536,
+          py + 510,
+          362,
+          456,
+          0.049,
+          fx2,
+          fy2,
+          memory.secondaryPhotoLabel ?? '生日快乐',
+        );
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(190, 158, 100, 0.68)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px, py, pw, ph);
+      drawBrassEyelet(ctx, CARD_W - EYELET_PX_X, EYELET_PX_Y);
+      tex.needsUpdate = true;
+      onAsyncImageReady?.();
+    };
+
+    const img1 = new Image();
+    img1.crossOrigin = 'anonymous';
+    img1.onload = () => {
+      primaryImg = img1;
+      renderDiptych();
+    };
+    img1.src = memory.photo;
+
+    const img2 = new Image();
+    img2.crossOrigin = 'anonymous';
+    img2.onload = () => {
+      secondaryImg = img2;
+      renderDiptych();
+    };
+    img2.src = memory.secondaryPhoto;
+  } else if (memory.photo) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const [fx, fy] = memory.photoFocus ?? [0.5, 0.45];
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px, py, pw, ph);
+      ctx.clip();
+      drawCoverImage(ctx, img, px, py, pw, ph, fx, fy);
+      // Whisper-soft archival parchment corner feather (keeps photo crisp & natural!)
+      const vig = ctx.createRadialGradient(px + pw / 2, py + ph / 2, pw * 0.36, px + pw / 2, py + ph / 2, pw * 0.80);
+      vig.addColorStop(0, 'rgba(255, 248, 232, 0.0)');
+      vig.addColorStop(1, 'rgba(248, 244, 235, 0.18)');
       ctx.fillStyle = vig;
       ctx.fillRect(px, py, pw, ph);
       ctx.restore();
@@ -738,12 +903,13 @@ function createBackCardTexture(
   ctx.arc(sx, sy, 44, 0, Math.PI * 2);
   ctx.stroke();
 
+  const sealTop = memory.dayLabel.toUpperCase().startsWith('NO') ? 'NO.' : 'DAY';
   const dayNum = memory.dayLabel.match(/\d+/)?.[0] ?? '100';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#faf7ee';
   ctx.font = `bold 17px ${SERIF_STACK}`;
-  ctx.fillText('DAY', sx, sy - 12);
+  ctx.fillText(sealTop, sx, sy - 12);
   ctx.font = `bold 24px ${SERIF_STACK}`;
   ctx.fillText(dayNum, sx, sy + 14);
 

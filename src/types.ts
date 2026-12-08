@@ -27,6 +27,12 @@ export interface MemoryItem {
   story: string;
   whisper: string;
   photo?: string;
+  /** Normalized [x, y] focal point (0..1) so landscape/portrait photos frame subjects cleanly */
+  photoFocus?: [number, number];
+  /** Optional paired second photo rendered as a staggered dual-polaroid diptych on the 3D card */
+  secondaryPhoto?: string;
+  secondaryPhotoFocus?: [number, number];
+  secondaryPhotoLabel?: string;
   photoCaption: string;
   /** Audio pitch index (0..6) in the conservatory pentatonic chime scale */
   noteIndex: number;
