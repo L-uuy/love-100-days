@@ -157,24 +157,26 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       }
     };
 
-    // Byte-weighted progress tracker across the 4 remote GLB models for silky mobile loading
-    const assetWeights = { bouquet: 20.5, sanctuary: 3.51, flora: 1.5, trees: 1.15 };
-    const assetState = { bouquet: 0, sanctuary: 0, flora: 0, trees: 0 };
-    const totalWeight = assetWeights.bouquet + assetWeights.sanctuary + assetWeights.flora + assetWeights.trees;
+    // Two-stage mobile-first loading:
+    // Stage 1 tracks ONLY the 3 lightweight Act-1 entrance GLBs (~1.29 MB gzipped total)
+    // so the moonlit meadow opens in ~1-3s on 5G; bouquet.opt.glb (~2.58 MB gzipped)
+    // then streams silently in the background with 100% uncontended bandwidth!
+    const entranceWeights = { sanctuary: 1.22, flora: 0.52, trees: 0.39 };
+    const assetState = { sanctuary: 0, flora: 0, trees: 0 };
+    const entranceTotal = entranceWeights.sanctuary + entranceWeights.flora + entranceWeights.trees;
     let lastReportedPct = -1;
     let reportedReady = false;
+    let triggerBouquetLoad: (() => void) | null = null;
     const reportAsset = (key: keyof typeof assetState, ratio: number) => {
       if (lifetime.signal.aborted) return;
       assetState[key] = Math.max(assetState[key], Math.min(1, ratio));
       const weighted =
-        (assetState.bouquet * assetWeights.bouquet +
-          assetState.sanctuary * assetWeights.sanctuary +
-          assetState.flora * assetWeights.flora +
-          assetState.trees * assetWeights.trees) /
-        totalWeight;
+        (assetState.sanctuary * entranceWeights.sanctuary +
+          assetState.flora * entranceWeights.flora +
+          assetState.trees * entranceWeights.trees) /
+        entranceTotal;
       const pct = Math.min(100, Math.round(weighted * 100));
       const ready =
-        assetState.bouquet >= 1 &&
         assetState.sanctuary >= 1 &&
         assetState.flora >= 1 &&
         assetState.trees >= 1;
@@ -182,10 +184,13 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         lastReportedPct = pct;
         reportedReady = ready;
         callbacksRef.current.onLoadProgress?.(weighted, ready);
+        if (ready) {
+          triggerBouquetLoad?.();
+        }
       }
     };
 
-    // === Monet Secret Garden + Luminous Guiding Ribbon/Petal + Hero Blender Bouquet + Particles ===
+    // === Monet Secret Garden + Luminous Guiding Petal Flock + Hero Blender Bouquet + Particles ===
     let bouquetPrewarmFrames = 0;
     const garden = buildMonetGarden(lifetime.signal, fog.color, requestShadowBake, reportAsset);
     const butterfly = buildGuidingButterfly();
@@ -195,16 +200,23 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       if (!lifetime.signal.aborted) keepsake.refreshFonts();
     });
     const bouquet = buildBlenderBouquet(
-      './models/bouquet.glb',
+      './models/bouquet.opt.glb',
       lifetime.signal,
       () => {
         if (lifetime.signal.aborted) return;
-        // Pre-warm shaders & upload the 20MB VBO/IBO buffers silently on load so jProgress > 0.42 has ZERO mid-flight hitch!
+        // Pre-warm shaders & upload VBO/IBO buffers silently so jProgress > 0.42 has ZERO mid-flight hitch!
         bouquetPrewarmFrames = 1;
         requestShadowBake();
       },
-      (ratio) => reportAsset('bouquet', ratio),
+      undefined,
+      true,
     );
+    triggerBouquetLoad = () => bouquet.startLoading?.();
+    // Fallback timer: begin streaming bouquet quietly after 2.6s even if an entrance model is still finishing
+    const bouquetFallbackTimer = window.setTimeout(() => {
+      if (!lifetime.signal.aborted) bouquet.startLoading?.();
+    }, 2600);
+    if (reportedReady) bouquet.startLoading?.();
     bouquet.root.position.set(0, 0.95, 0);
     bouquet.root.traverse((object) => {
       if (object instanceof THREE.Mesh && !object.userData.isHitPad) {
@@ -226,6 +238,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
 
     const doEnterConservatory = () => {
       if (stageRef.current !== 'outside') return;
+      bouquet.startLoading?.();
       audio.unlock();
       audio.playDoorEnter();
       callbacksRef.current.onStageChange('entering');
@@ -449,6 +462,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     animate();
 
     return () => {
+      window.clearTimeout(bouquetFallbackTimer);
       lifetime.abort();
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);

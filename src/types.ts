@@ -69,6 +69,7 @@ export interface BouquetHandle {
   root: THREE.Group;
   anchors: Map<FlowerId | 'ribbon', FlowerAnchor>;
   hitMeshes: THREE.Object3D[];
+  startLoading?: () => void;
   update: (elapsed: number, dt: number, litRatio: number) => void;
 }
 

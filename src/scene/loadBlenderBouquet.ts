@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createOptimizedGLTFLoader } from './gltfLoader';
 import type { BouquetHandle, FlowerAnchor, FlowerId } from '../types';
 
 const FLOWER_META: Record<
@@ -48,10 +48,11 @@ interface AnimatedFlowerGroup {
  * and wiring every individual sculpted flower mesh into interactive hover-pop / click-focus anchors.
  */
 export function buildBlenderBouquet(
-  url = './models/bouquet.glb',
+  url = './models/bouquet.opt.glb',
   signal?: AbortSignal,
   onLoaded?: () => void,
   onProgress?: (ratio: number) => void,
+  deferLoad = false,
 ): BouquetHandle {
   const root = new THREE.Group();
   root.name = 'BlenderClayBouquetRoot';
@@ -103,127 +104,134 @@ export function buildBlenderBouquet(
     });
   });
 
-  const loader = new GLTFLoader();
-  loader.load(
-    url,
-    (gltf) => {
-      if (signal?.aborted) return;
-      const sceneObj = gltf.scene;
+  let loadStarted = false;
+  const startLoading = () => {
+    if (loadStarted || signal?.aborted) return;
+    loadStarted = true;
+    const loader = createOptimizedGLTFLoader();
+    loader.load(
+      url,
+      (gltf) => {
+        if (signal?.aborted) return;
+        const sceneObj = gltf.scene;
 
-      // Normalize scale so bouquet sits flush at y = 0 with a lush ~1.62-unit silhouette on the oak table
-      const rawBox = new THREE.Box3().setFromObject(sceneObj);
-      const rawSize = rawBox.getSize(new THREE.Vector3());
-      const targetHeight = 1.66;
-      const uniformScale = rawSize.y > 0.01 ? targetHeight / rawSize.y : 2.1;
-      sceneObj.scale.setScalar(uniformScale);
+        // Normalize scale so bouquet sits flush at y = 0 with a lush ~1.62-unit silhouette on the oak table
+        const rawBox = new THREE.Box3().setFromObject(sceneObj);
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        const targetHeight = 1.66;
+        const uniformScale = rawSize.y > 0.01 ? targetHeight / rawSize.y : 2.1;
+        sceneObj.scale.setScalar(uniformScale);
 
-      // Recompute bounds after scale and center horizontally by the bouquet handle (`wrap_handle`)
-      // rather than the asymmetrical upper grass/paper wings so the stem & ribbon bow sit dead-center on the round table!
-      sceneObj.updateMatrixWorld(true);
-      const scaledBox = new THREE.Box3().setFromObject(sceneObj);
-      const handleObj = sceneObj.getObjectByName('wrap_handle');
-      const alignBox = handleObj ? new THREE.Box3().setFromObject(handleObj) : scaledBox;
-      const alignCenter = alignBox.getCenter(new THREE.Vector3());
-      sceneObj.position.set(-alignCenter.x, -alignBox.min.y, -alignCenter.z);
-      modelPivot.add(sceneObj);
-      modelPivot.updateMatrixWorld(true);
+        // Recompute bounds after scale and center horizontally by the bouquet handle (`wrap_handle`)
+        // rather than the asymmetrical upper grass/paper wings so the stem & ribbon bow sit dead-center on the round table!
+        sceneObj.updateMatrixWorld(true);
+        const scaledBox = new THREE.Box3().setFromObject(sceneObj);
+        const handleObj = sceneObj.getObjectByName('wrap_handle');
+        const alignBox = handleObj ? new THREE.Box3().setFromObject(handleObj) : scaledBox;
+        const alignCenter = alignBox.getCenter(new THREE.Vector3());
+        sceneObj.position.set(-alignCenter.x, -alignBox.min.y, -alignCenter.z);
+        modelPivot.add(sceneObj);
+        modelPivot.updateMatrixWorld(true);
 
-      // Collect meshes by BouquetForge naming convention:
-      // `flower__<memory_group>__<instance>` and `flower_ribbon`
-      const groupBoxes = new Map<FlowerId | 'ribbon', THREE.Box3>();
-      const primaryMeshForGroup = new Map<FlowerId | 'ribbon', THREE.Mesh>();
+        // Collect meshes by BouquetForge naming convention:
+        // `flower__<memory_group>__<instance>` and `flower_ribbon`
+        const groupBoxes = new Map<FlowerId | 'ribbon', THREE.Box3>();
+        const primaryMeshForGroup = new Map<FlowerId | 'ribbon', THREE.Mesh>();
 
-      sceneObj.traverse((obj) => {
-        if (!(obj instanceof THREE.Mesh)) return;
-        const nameChain = `${obj.name} ${obj.parent?.name ?? ''}`;
+        sceneObj.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          const nameChain = `${obj.name} ${obj.parent?.name ?? ''}`;
 
-        // Hide the 3 dark glossy ruscus filler sprigs that read harsh/blackish under moonlit twilight lighting
-        if (nameChain.toLowerCase().includes('ruscus')) {
-          obj.visible = false;
-          return;
-        }
-
-        obj.castShadow = false;
-        obj.receiveShadow = true;
-
-        // Clone material per mesh so individual flower hover/lit glow never bleeds into other species
-        const rawMats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        const clonedMats: THREE.MeshStandardMaterial[] = [];
-        for (const m of rawMats) {
-          if (m instanceof THREE.MeshStandardMaterial) {
-            const cm = m.clone();
-            cm.roughness = Math.max(0.42, Math.min(0.68, cm.roughness));
-            cm.metalness = 0.0;
-            cm.envMapIntensity = 0.62;
-            cm.side = THREE.DoubleSide;
-            clonedMats.push(cm);
+          // Hide the 3 dark glossy ruscus filler sprigs that read harsh/blackish under moonlit twilight lighting
+          if (nameChain.toLowerCase().includes('ruscus')) {
+            obj.visible = false;
+            return;
           }
-        }
-        if (clonedMats.length === 1) obj.material = clonedMats[0];
-        else if (clonedMats.length > 1) obj.material = clonedMats;
 
-        // Determine interactive flower group from object or parent node name
-        let groupId: FlowerId | 'ribbon' | null = null;
-        if (nameChain.includes('flower_ribbon')) {
-          groupId = 'ribbon';
-        } else {
-          const match = nameChain.match(/flower__([a-z0-9-]+)__/i);
-          if (match) {
-            const candidate = match[1] as FlowerId;
-            if (animatedGroups.has(candidate)) {
-              groupId = candidate;
+          obj.castShadow = false;
+          obj.receiveShadow = true;
+
+          // Clone material per mesh so individual flower hover/lit glow never bleeds into other species
+          const rawMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          const clonedMats: THREE.MeshStandardMaterial[] = [];
+          for (const m of rawMats) {
+            if (m instanceof THREE.MeshStandardMaterial) {
+              const cm = m.clone();
+              cm.roughness = Math.max(0.42, Math.min(0.68, cm.roughness));
+              cm.metalness = 0.0;
+              cm.envMapIntensity = 0.62;
+              cm.side = THREE.DoubleSide;
+              clonedMats.push(cm);
             }
           }
-        }
+          if (clonedMats.length === 1) obj.material = clonedMats[0];
+          else if (clonedMats.length > 1) obj.material = clonedMats;
 
-        if (groupId) {
-          obj.userData.interactiveId = groupId;
-          hitMeshes.push(obj);
-
-          const st = animatedGroups.get(groupId)!;
-          st.meshes.push(obj);
-          st.materials.push(...clonedMats);
-          st.basePositions.push(obj.position.clone());
-          st.baseScales.push(obj.scale.clone());
-
-          if (!primaryMeshForGroup.has(groupId)) {
-            primaryMeshForGroup.set(groupId, obj);
+          // Determine interactive flower group from object or parent node name
+          let groupId: FlowerId | 'ribbon' | null = null;
+          if (nameChain.includes('flower_ribbon')) {
+            groupId = 'ribbon';
+          } else {
+            const match = nameChain.match(/flower__([a-z0-9-]+)__/i);
+            if (match) {
+              const candidate = match[1] as FlowerId;
+              if (animatedGroups.has(candidate)) {
+                groupId = candidate;
+              }
+            }
           }
 
-          // Accumulate local-to-modelPivot bounding box for exact camera focus targeting
-          const worldBox = new THREE.Box3().setFromObject(obj);
-          const invPivot = modelPivot.matrixWorld.clone().invert();
-          worldBox.applyMatrix4(invPivot);
-          const existingBox = groupBoxes.get(groupId);
-          if (existingBox) existingBox.union(worldBox);
-          else groupBoxes.set(groupId, worldBox);
-        }
-      });
+          if (groupId) {
+            obj.userData.interactiveId = groupId;
+            hitMeshes.push(obj);
 
-      // Finalize exact anchor focus positions from the actual sculpted meshes!
-      for (const [id, box] of groupBoxes.entries()) {
-        const st = animatedGroups.get(id);
-        const anchor = anchors.get(id);
-        if (!st || !anchor) continue;
-        box.getCenter(st.centerLocal);
-        const primary = primaryMeshForGroup.get(id);
-        if (primary) {
-          anchor.hitMesh = primary;
+            const st = animatedGroups.get(groupId)!;
+            st.meshes.push(obj);
+            st.materials.push(...clonedMats);
+            st.basePositions.push(obj.position.clone());
+            st.baseScales.push(obj.scale.clone());
+
+            if (!primaryMeshForGroup.has(groupId)) {
+              primaryMeshForGroup.set(groupId, obj);
+            }
+
+            // Accumulate local-to-modelPivot bounding box for exact camera focus targeting
+            const worldBox = new THREE.Box3().setFromObject(obj);
+            const invPivot = modelPivot.matrixWorld.clone().invert();
+            worldBox.applyMatrix4(invPivot);
+            const existingBox = groupBoxes.get(groupId);
+            if (existingBox) existingBox.union(worldBox);
+            else groupBoxes.set(groupId, worldBox);
+          }
+        });
+
+        // Finalize exact anchor focus positions from the actual sculpted meshes!
+        for (const [id, box] of groupBoxes.entries()) {
+          const st = animatedGroups.get(id);
+          const anchor = anchors.get(id);
+          if (!st || !anchor) continue;
+          box.getCenter(st.centerLocal);
+          const primary = primaryMeshForGroup.get(id);
+          if (primary) {
+            anchor.hitMesh = primary;
+          }
         }
-      }
-      onProgress?.(1);
-      onLoaded?.();
-    },
-    (evt) => {
-      if (signal?.aborted) return;
-      const total = evt.total || 20502692;
-      onProgress?.(Math.min(0.99, evt.loaded / total));
-    },
-    (err) => {
-      if (!signal?.aborted) onProgress?.(1);
-      console.error('[BouquetForge] Failed to load Blender bouquet GLB:', err);
-    },
-  );
+        onProgress?.(1);
+        onLoaded?.();
+      },
+      (evt) => {
+        if (signal?.aborted) return;
+        const total = evt.total || 4510000;
+        onProgress?.(Math.min(0.99, evt.loaded / total));
+      },
+      (err) => {
+        if (!signal?.aborted) onProgress?.(1);
+        console.error('[BouquetForge] Failed to load Blender bouquet GLB:', err);
+      },
+    );
+  };
+
+  if (!deferLoad) startLoading();
 
   const tmpDir = new THREE.Vector3();
   const tmpEmissive = new THREE.Color();
@@ -279,6 +287,7 @@ export function buildBlenderBouquet(
     root,
     anchors,
     hitMeshes,
+    startLoading,
     update,
   };
 }

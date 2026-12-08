@@ -1,7 +1,7 @@
 import { sanctuaryCastings } from './nightSanctuary';
 import { createSoftGlowTexture } from './buildParticles';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createOptimizedGLTFLoader } from './gltfLoader';
 import type { ConservatoryHandle, PropId } from '../types';
 
 // Deterministic PRNG so the Monet garden drifts, trees & stone placement stay art-directed every load
@@ -920,8 +920,8 @@ export function buildMonetGarden(
   // =========================================================================
   const isCompact = window.innerWidth < 768;
   const dummy = new THREE.Object3D();
-  new GLTFLoader().load(
-    './models/night_trees.glb',
+  createOptimizedGLTFLoader().load(
+    './models/night_trees.opt.glb',
     ({scene}) => {
       if (signal.aborted) return;
       const patchedMats = new Set<THREE.Material>();
@@ -953,7 +953,7 @@ export function buildMonetGarden(
     },
     (evt) => {
       if (signal.aborted) return;
-      const total = evt.total || 1154400;
+      const total = evt.total || 388000;
       onAssetProgress?.('trees', Math.min(0.99, evt.loaded / total));
     },
     () => {
@@ -1187,9 +1187,9 @@ export function buildMonetGarden(
     const a=.68+i*.45;
     addPlant('wisteria_drape',Math.sin(a)*pavRadius,Math.cos(a)*pavRadius,.67,colH-.09);
   }
-  const floraLoader = new GLTFLoader();
+  const floraLoader = createOptimizedGLTFLoader();
   floraLoader.load(
-    './models/garden_flora.glb',
+    './models/garden_flora.opt.glb',
     (gltf) => {
       if(signal.aborted) return;
       const speciesMeshes = new Map<string, THREE.Mesh>();
@@ -1277,7 +1277,7 @@ export function buildMonetGarden(
     },
     (evt) => {
       if (signal.aborted) return;
-      const total = evt.total || 1496596;
+      const total = evt.total || 520000;
       onAssetProgress?.('flora', Math.min(0.99, evt.loaded / total));
     },
     (err) => {

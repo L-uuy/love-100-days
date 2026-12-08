@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createOptimizedGLTFLoader } from './gltfLoader';
 
 export function twilightEnvironment(renderer: THREE.WebGLRenderer) {
   const studio = new THREE.Scene();
@@ -44,8 +44,8 @@ export function sanctuaryCastings(root: THREE.Group) {
     onLoaded?: () => void,
     onProgress?: (ratio: number) => void,
   ) {
-    new GLTFLoader().load(
-      './models/night_sanctuary.glb',
+    createOptimizedGLTFLoader().load(
+      './models/night_sanctuary.opt.glb',
       ({scene}) => {
         if (signal.aborted) return;
         scene.updateMatrixWorld(true);
@@ -81,7 +81,7 @@ export function sanctuaryCastings(root: THREE.Group) {
       },
       (evt) => {
         if (signal.aborted) return;
-        const total = evt.total || 3507540;
+        const total = evt.total || 1222000;
         onProgress?.(Math.min(0.99, evt.loaded / total));
       },
       () => {

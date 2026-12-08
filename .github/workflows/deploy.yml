@@ -31,7 +31,9 @@ jobs:
         run: npm ci
 
       - name: Build production bundle
-        run: npm run build
+        run: |
+          npm run build
+          rm -f dist/models/bouquet.glb dist/models/night_sanctuary.glb dist/models/garden_flora.glb dist/models/night_trees.glb
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
