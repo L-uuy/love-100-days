@@ -5,7 +5,7 @@ import type { FlowerId, MemoryItem } from '../types';
 export interface MemoryKeepsakeHandle {
   root: THREE.Group;
   hitMeshes: THREE.Object3D[];
-  openMemory(memory: MemoryItem, flowerWorldPos: THREE.Vector3, index: number, total: number): void;
+  openMemory(memory: MemoryItem, flowerWorldPos: THREE.Vector3): void;
   preloadMemories(memories: MemoryItem[]): void;
   dismiss(): void;
   toggleFlip(): boolean;
@@ -26,6 +26,7 @@ let grainCanvas: HTMLCanvasElement | null = null;
 
 const SERIF_STACK = '"Noto Serif SC", "STSong", "Songti SC", Georgia, serif';
 const KAI_STACK = '"KaiTi", "STKaiti", "Kaiti SC", "Noto Serif SC", "Songti SC", serif';
+const READING_STACK = '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
 
 interface FlowerPalette {
   petalEdge: string;
@@ -157,8 +158,11 @@ function wrapCjkLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
     }
     const next = current + ch;
     if (current && ctx.measureText(next).width > maxWidth) {
-      lines.push(current);
-      current = ch;
+      const carry = /[，。！？、；：”’）]/u.test(ch) || /[“‘（]$/u.test(current);
+      const chars = Array.from(current);
+      const tail = carry && chars.length > 1 ? chars.pop()! : '';
+      lines.push(chars.join(''));
+      current = tail + ch;
     } else {
       current = next;
     }
@@ -892,8 +896,6 @@ function createFrontCardTexture(
 
 function createBackCardTexture(
   memory: MemoryItem,
-  index: number,
-  total: number,
   maxAnisotropy: number,
 ): THREE.CanvasTexture {
   const palette = FLOWER_PALETTES[memory.id];
@@ -950,22 +952,16 @@ function createBackCardTexture(
   ctx.font = `bold 24px ${SERIF_STACK}`;
   ctx.fillText(dayNum, sx, sy + 14);
 
-  // Header metadata & title (deep crisp archival ink for effortless mobile reading)
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#84622b';
-  ctx.font = `500 20px ${SERIF_STACK}`;
-  const idxStr = String(index + 1).padStart(2, '0');
-  const totStr = String(total).padStart(2, '0');
-  ctx.fillText(`MEMORY  ·  ${idxStr} / ${totStr}`, 92, 126);
+  ctx.fillStyle = '#172430';
+  ctx.font = `bold 46px ${SERIF_STACK}`;
+  ctx.fillText(memory.title, 84, 148, 530);
 
-  ctx.fillStyle = '#1a2b38';
-  ctx.font = `600 38px ${SERIF_STACK}`;
-  ctx.fillText(memory.title, 90, 184, 515);
-
-  ctx.fillStyle = '#465a68';
-  ctx.font = `21px ${SERIF_STACK}`;
-  ctx.fillText(`${memory.flowerName}  ·  ${memory.subtitle}`, 92, 232, 520);
+  ctx.fillStyle = '#374952';
+  ctx.font = `500 27px ${READING_STACK}`;
+  const subtitle = wrapCjkLines(ctx, `${memory.flowerName} · ${memory.subtitle}`, 532);
+  subtitle.forEach((line, i) => ctx.fillText(line, 84, 194 + 34 * i));
 
   // Header divider rule
   ctx.strokeStyle = 'rgba(176, 142, 84, 0.64)';
@@ -975,12 +971,19 @@ function createBackCardTexture(
   ctx.lineTo(CARD_W - 84, 272);
   ctx.stroke();
 
-  // Ruled handmade postcard lines aligned cleanly with Kai calligraphy baselines
-  const lineStep = 62;
-  const firstRuleY = 354;
-  ctx.strokeStyle = 'rgba(154, 130, 92, 0.28)';
+  const firstRuleY = 344;
+  let storySize = 40;
+  ctx.font = `600 ${storySize}px ${READING_STACK}`;
+  let storyLines = wrapCjkLines(ctx, memory.story, CARD_W - 168);
+  while (storyLines.length > 7 && storySize > 28) {
+    storySize -= 2;
+    ctx.font = `600 ${storySize}px ${READING_STACK}`;
+    storyLines = wrapCjkLines(ctx, memory.story, CARD_W - 168);
+  }
+  const lineStep = Math.min(64, 380 / Math.max(1, storyLines.length - 1));
+  ctx.strokeStyle = 'rgba(154, 130, 92, 0.19)';
   ctx.lineWidth = 1.1;
-  for (let row = 0; row < 6; row++) {
+  for (let row = 0; row < Math.max(6, storyLines.length); row++) {
     const ry = firstRuleY + row * lineStep;
     ctx.beginPath();
     ctx.moveTo(84, ry);
@@ -988,22 +991,13 @@ function createBackCardTexture(
     ctx.stroke();
   }
 
-  // Handwritten story wrapped neatly across the ruled lines (auto-scales slightly if > 6 lines)
-  let bodyFontSize = 29;
-  ctx.font = `500 ${bodyFontSize}px ${KAI_STACK}`;
-  let storyLines = wrapCjkLines(ctx, memory.story, CARD_W - 188);
-  if (storyLines.length > 6) {
-    bodyFontSize = 26;
-    ctx.font = `500 ${bodyFontSize}px ${KAI_STACK}`;
-    storyLines = wrapCjkLines(ctx, memory.story, CARD_W - 188);
-  }
-  ctx.fillStyle = '#1f313f';
-  storyLines.slice(0, 6).forEach((line, i) => {
-    ctx.fillText(line, 92, firstRuleY - 12 + i * lineStep);
+  ctx.fillStyle = '#15212a';
+  storyLines.forEach((line, i) => {
+    ctx.fillText(line, 84, firstRuleY - 10 + i * lineStep);
   });
 
   // Whisper quote callout box with wrapped 1–2 balanced lines (zero horizontal squishing!)
-  const qBoxY = 724;
+  const qBoxY = 750;
   const qBoxH = 148;
   ctx.fillStyle = palette.quoteWash;
   ctx.fillRect(84, qBoxY, CARD_W - 168, qBoxH);
@@ -1011,8 +1005,8 @@ function createBackCardTexture(
   ctx.fillRect(84, qBoxY, 6, qBoxH);
 
   ctx.fillStyle = '#1e3242';
-  ctx.font = `italic 500 26px ${KAI_STACK}`;
-  const quoteLines = wrapCjkLines(ctx, memory.whisper, CARD_W - 224).slice(0, 3);
+  ctx.font = `600 34px ${SERIF_STACK}`;
+  const quoteLines = wrapCjkLines(ctx, memory.whisper, CARD_W - 224);
   const qLineH = 44;
   const qStartY = qBoxY + (qBoxH - (quoteLines.length - 1) * qLineH) * 0.5 + 8;
   quoteLines.forEach((ql, idx) => {
@@ -1029,12 +1023,12 @@ function createBackCardTexture(
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#84622b';
-  ctx.font = `500 18px ${SERIF_STACK}`;
+  ctx.fillStyle = '#664b24';
+  ctx.font = `600 23px ${SERIF_STACK}`;
   ctx.fillText('相爱第 100 天  ·  永不凋谢的花房', CARD_W / 2, 956);
 
   ctx.fillStyle = '#485d6c';
-  ctx.font = `21px ${KAI_STACK}`;
+  ctx.font = `500 25px ${READING_STACK}`;
   ctx.fillText('轻触翻回相片正面', CARD_W / 2, 998);
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1523,8 +1517,6 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
   let pointerNdcX = 0;
   let pointerNdcY = 0;
   let currentMemory: MemoryItem | null = null;
-  let currentIndex = 0;
-  let currentTotal = 7;
   let initializedPos = false;
   let lastCardH = 0.64;
 
@@ -1565,7 +1557,7 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
     );
   };
 
-  const applyCardTextures = (memory: MemoryItem, index: number, total: number) => {
+  const applyCardTextures = (memory: MemoryItem) => {
     let pair = cardTexCache.get(memory.id);
     if (pair) {
       cardTexCache.delete(memory.id);
@@ -1582,7 +1574,7 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
       const isAlive = () => !disposed && (!pair || cardTexCache.get(memory.id) === pair);
       pair = {
         front: createFrontCardTexture(memory, maxAnisotropy, isAlive),
-        back: createBackCardTexture(memory, index, total, maxAnisotropy),
+        back: createBackCardTexture(memory, maxAnisotropy),
       };
     }
     cardTexCache.set(memory.id, pair);
@@ -1629,12 +1621,10 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
       void worker();
     },
 
-    openMemory(memory, flowerWorldPos, index, total) {
+    openMemory(memory, flowerWorldPos) {
       revealDuration = active ? 0.32 : 0.7;
       openedAt = performance.now();
       currentMemory = memory;
-      currentIndex = index;
-      currentTotal = total;
       flowerOriginWorld.copy(flowerWorldPos);
 
       active = true;
@@ -1651,7 +1641,7 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
 
       root.visible = true;
       hitMesh.visible = true;
-      applyCardTextures(memory, index, total);
+      applyCardTextures(memory);
       applySpeciesStyling(memory);
 
       for (const p of petals) {
@@ -1696,7 +1686,7 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
       }
       cardTexCache.clear();
       if (currentMemory) {
-        applyCardTextures(currentMemory, currentIndex, currentTotal);
+        applyCardTextures(currentMemory);
       }
     },
 
@@ -1729,9 +1719,10 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
       const visW = visH * camera.aspect;
       const isLandscape = camera.aspect >= 1.05;
 
+      const backFacing = (1 - Math.cos(flipAngle)) / 2;
       const cardH = isLandscape
-        ? visH * 0.56
-        : Math.min(visW * 0.74, visH * 0.47 * CARD_ASPECT) / CARD_ASPECT;
+        ? visH * (0.56 + 0.045 * backFacing)
+        : Math.min(visW * (0.74 + 0.12 * backFacing) / CARD_ASPECT, visH * (0.47 + 0.05 * backFacing));
       const cardW = cardH * CARD_ASPECT;
       lastCardH = cardH;
 

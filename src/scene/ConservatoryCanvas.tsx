@@ -335,8 +335,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       if (!anchor) return;
       const pos = anchor.getWorldPosition(focusVec);
       const mem = MEMORY_MAP[id];
-      const memIndex = MEMORIES.findIndex((m) => m.id === id);
-      if (mem) keepsake.openMemory(mem, pos, Math.max(0, memIndex), MEMORIES.length);
+      if (mem) keepsake.openMemory(mem, pos);
       callbacksRef.current.onKeepsakeFlipChange?.(false);
       cameraRig.focusAnchor(pos, anchor.focusOffset);
       particles.burstAt(pos, anchor.accentHex);
