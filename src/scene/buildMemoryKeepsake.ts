@@ -16,6 +16,7 @@ export interface MemoryKeepsakeHandle {
 
 const CARD_W = 840;
 const CARD_H = 1080;
+const CARD_TEX_SCALE = 1.25; // 1050 x 1350 supersampled canvas for crisp 2x/3x Retina phone typography
 const CARD_ASPECT = CARD_W / CARD_H;
 const EYELET_PX_X = 56;
 const EYELET_PX_Y = 56;
@@ -683,9 +684,10 @@ function createFrontCardTexture(
   onAsyncImageReady?: () => void,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = CARD_W;
-  canvas.height = CARD_H;
+  canvas.width = Math.round(CARD_W * CARD_TEX_SCALE);
+  canvas.height = Math.round(CARD_H * CARD_TEX_SCALE);
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(CARD_TEX_SCALE, CARD_TEX_SCALE);
 
   const bg = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
   bg.addColorStop(0, '#faf7f0');
@@ -714,24 +716,26 @@ function createFrontCardTexture(
   // Top-right antique brass eyelet
   drawBrassEyelet(ctx, CARD_W - EYELET_PX_X, EYELET_PX_Y);
 
-  // Refined footer typography
+  // Refined footer typography (high-contrast archival ink for razor-sharp mobile readability)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#9a7844';
-  ctx.font = `21px ${SERIF_STACK}`;
+  ctx.fillStyle = '#84622b';
+  ctx.font = `500 22px ${SERIF_STACK}`;
   ctx.fillText(`${memory.dayLabel}  ·  ${memory.flowerName}`, CARD_W / 2, 876);
 
-  ctx.fillStyle = '#283846';
-  ctx.font = `35px ${SERIF_STACK}`;
+  ctx.fillStyle = '#1b2c39';
+  ctx.font = `600 36px ${SERIF_STACK}`;
   ctx.fillText(memory.title, CARD_W / 2, 932);
 
-  ctx.fillStyle = 'rgba(92, 112, 126, 0.88)';
-  ctx.font = `20px ${KAI_STACK}`;
+  ctx.fillStyle = '#485d6c';
+  ctx.font = `21px ${KAI_STACK}`;
   ctx.fillText('轻触翻看背面手写回忆', CARD_W / 2, 994);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAnisotropy;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
 
   // Seamless async real-photo override (supports both single photo & paired dual-polaroid diptych!)
@@ -862,9 +866,10 @@ function createBackCardTexture(
 ): THREE.CanvasTexture {
   const palette = FLOWER_PALETTES[memory.id];
   const canvas = document.createElement('canvas');
-  canvas.width = CARD_W;
-  canvas.height = CARD_H;
+  canvas.width = Math.round(CARD_W * CARD_TEX_SCALE);
+  canvas.height = Math.round(CARD_H * CARD_TEX_SCALE);
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(CARD_TEX_SCALE, CARD_TEX_SCALE);
 
   const bg = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
   bg.addColorStop(0, '#faf6ed');
@@ -913,25 +918,25 @@ function createBackCardTexture(
   ctx.font = `bold 24px ${SERIF_STACK}`;
   ctx.fillText(dayNum, sx, sy + 14);
 
-  // Header metadata & title
+  // Header metadata & title (deep crisp archival ink for effortless mobile reading)
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#9a7844';
-  ctx.font = `19px ${SERIF_STACK}`;
+  ctx.fillStyle = '#84622b';
+  ctx.font = `500 20px ${SERIF_STACK}`;
   const idxStr = String(index + 1).padStart(2, '0');
   const totStr = String(total).padStart(2, '0');
   ctx.fillText(`MEMORY  ·  ${idxStr} / ${totStr}`, 92, 126);
 
-  ctx.fillStyle = '#283846';
-  ctx.font = `36px ${SERIF_STACK}`;
+  ctx.fillStyle = '#1a2b38';
+  ctx.font = `600 38px ${SERIF_STACK}`;
   ctx.fillText(memory.title, 90, 184, 515);
 
-  ctx.fillStyle = 'rgba(92, 112, 126, 0.90)';
-  ctx.font = `20px ${SERIF_STACK}`;
+  ctx.fillStyle = '#465a68';
+  ctx.font = `21px ${SERIF_STACK}`;
   ctx.fillText(`${memory.flowerName}  ·  ${memory.subtitle}`, 92, 232, 520);
 
   // Header divider rule
-  ctx.strokeStyle = 'rgba(188, 154, 94, 0.56)';
+  ctx.strokeStyle = 'rgba(176, 142, 84, 0.64)';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(84, 272);
@@ -941,7 +946,7 @@ function createBackCardTexture(
   // Ruled handmade postcard lines aligned cleanly with Kai calligraphy baselines
   const lineStep = 62;
   const firstRuleY = 354;
-  ctx.strokeStyle = 'rgba(166, 142, 104, 0.22)';
+  ctx.strokeStyle = 'rgba(154, 130, 92, 0.28)';
   ctx.lineWidth = 1.1;
   for (let row = 0; row < 6; row++) {
     const ry = firstRuleY + row * lineStep;
@@ -952,15 +957,15 @@ function createBackCardTexture(
   }
 
   // Handwritten story wrapped neatly across the ruled lines (auto-scales slightly if > 6 lines)
-  let bodyFontSize = 27;
-  ctx.font = `${bodyFontSize}px ${KAI_STACK}`;
+  let bodyFontSize = 29;
+  ctx.font = `500 ${bodyFontSize}px ${KAI_STACK}`;
   let storyLines = wrapCjkLines(ctx, memory.story, CARD_W - 188);
   if (storyLines.length > 6) {
-    bodyFontSize = 24;
-    ctx.font = `${bodyFontSize}px ${KAI_STACK}`;
+    bodyFontSize = 26;
+    ctx.font = `500 ${bodyFontSize}px ${KAI_STACK}`;
     storyLines = wrapCjkLines(ctx, memory.story, CARD_W - 188);
   }
-  ctx.fillStyle = '#2d3f4d';
+  ctx.fillStyle = '#1f313f';
   storyLines.slice(0, 6).forEach((line, i) => {
     ctx.fillText(line, 92, firstRuleY - 12 + i * lineStep);
   });
@@ -973,17 +978,17 @@ function createBackCardTexture(
   ctx.fillStyle = palette.sealBg;
   ctx.fillRect(84, qBoxY, 6, qBoxH);
 
-  ctx.fillStyle = '#2d4152';
-  ctx.font = `italic 25px ${KAI_STACK}`;
+  ctx.fillStyle = '#1e3242';
+  ctx.font = `italic 500 26px ${KAI_STACK}`;
   const quoteLines = wrapCjkLines(ctx, memory.whisper, CARD_W - 224).slice(0, 3);
-  const qLineH = 42;
+  const qLineH = 44;
   const qStartY = qBoxY + (qBoxH - (quoteLines.length - 1) * qLineH) * 0.5 + 8;
   quoteLines.forEach((ql, idx) => {
     ctx.fillText(ql, 114, qStartY + idx * qLineH);
   });
 
   // Footer rule & gentle return cue
-  ctx.strokeStyle = 'rgba(178, 146, 88, 0.34)';
+  ctx.strokeStyle = 'rgba(176, 142, 84, 0.42)';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(84, 922);
@@ -992,17 +997,19 @@ function createBackCardTexture(
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#9a7844';
-  ctx.font = `17px ${SERIF_STACK}`;
+  ctx.fillStyle = '#84622b';
+  ctx.font = `500 18px ${SERIF_STACK}`;
   ctx.fillText('相爱第 100 天  ·  永不凋谢的花房', CARD_W / 2, 956);
 
-  ctx.fillStyle = 'rgba(92, 112, 126, 0.88)';
-  ctx.font = `20px ${KAI_STACK}`;
+  ctx.fillStyle = '#485d6c';
+  ctx.font = `21px ${KAI_STACK}`;
   ctx.fillText('轻触翻回相片正面', CARD_W / 2, 998);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAnisotropy;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -1178,17 +1185,19 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
           vec3 texCol = texture2D(uMap, vUv).rgb;
 
           // Subtle directional warm-paper gallery shading + slight sheen while flipping
-          float paperShade = 0.90 + 0.06 * sin(vUv.y * 3.14159) + 0.03 * (1.0 - vUv.x);
-          float flipSweep = exp(-pow((vUv.x - 0.5) * 3.0, 2.0)) * uFlipSheen * 0.09;
+          float paperShade = 0.94 + 0.04 * sin(vUv.y * 3.14159) + 0.02 * (1.0 - vUv.x);
+          float flipSweep = exp(-pow((vUv.x - 0.5) * 3.0, 2.0)) * uFlipSheen * 0.08;
           vec3 col = texCol * paperShade + vec3(flipSweep);
 
           // Delicate developing-frontier moonlight mist shimmer (vanishes completely when settled)
           float frontierBand = exp(-pow((diag - frontierPos) * 7.5, 2.0)) * (1.0 - smoothstep(0.84, 0.99, uReveal));
           col = mix(col, mix(col, uGlowColor * 0.82 + vec3(0.18), 0.46), frontierBand * 0.72);
 
-          // Cap luminance cleanly below UnrealBloomPass threshold (0.88) so cream cotton paper never glows out!
-          col = min(col, vec3(0.84));
+          // Keep linear brightness cleanly under desktop bloom threshold (0.88) while matching sRGB direct mobile render
+          col = min(col, vec3(0.86));
           gl_FragColor = vec4(col, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     });
@@ -1287,6 +1296,8 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
         float alpha = tipMask * edgeMask * uOpacity * (0.92 - vUv.x * 0.12);
         if (alpha < 0.01) discard;
         gl_FragColor = vec4(min(col, vec3(0.84)), alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });

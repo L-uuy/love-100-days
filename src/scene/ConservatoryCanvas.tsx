@@ -103,16 +103,19 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
 
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 120);
 
-    // === Renderer & Restrained Cinema Bloom (no washed-out overhead highlights!) ===
+    // === Renderer: Direct hardware-MSAA 2x Retina on mobile for razor-sharp card text & 60 FPS walk;
+    // Cinema Bloom composer (with 4x MSAA & zero blur!) on desktop ===
     const isCompact = width < 768;
+    const useComposer = !isCompact;
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompact ? 1.35 : 1.5));
+    const maxDpr = isCompact ? 2.0 : 1.75;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.97;
+    renderer.toneMappingExposure = isCompact ? 1.02 : 0.97;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Static moonlight shadows: bake once as each GLB finishes loading instead of re-drawing 1M+ tris every frame!
@@ -125,31 +128,42 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     scene.environmentIntensity = .78;
     host.appendChild(renderer.domElement);
 
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
-      0.19,
-      0.42,
-      0.88,
-    );
-    const outputPass = new OutputPass();
-    composer.addPass(bloomPass);
-    const grade = new ShaderPass({
-      uniforms:{tDiffuse:{value:null},texel:{value:new THREE.Vector2(1/width,1/height)}},
-      vertexShader:'varying vec2 uv0; void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:`uniform sampler2D tDiffuse; uniform vec2 texel; varying vec2 uv0;
-      void main(){
-        vec2 v=uv0-.5;
-        float edge=smoothstep(.30,.68,length(v));
-        vec2 d=texel*edge*1.5;
-        vec3 c=texture2D(tDiffuse,uv0).rgb*.5;
-        c+=(texture2D(tDiffuse,uv0+d).rgb+texture2D(tDiffuse,uv0-d).rgb)*.25;
-        gl_FragColor=vec4(c*mix(vec3(1.),vec3(.91,.94,.98),edge),1.);
-      }`
-    });
-    composer.addPass(grade);
-    composer.addPass(outputPass);
+    let composer: EffectComposer | null = null;
+    let bloomPass: UnrealBloomPass | null = null;
+    let grade: ShaderPass | null = null;
+    let outputPass: OutputPass | null = null;
+    let composerTarget: THREE.WebGLRenderTarget | null = null;
+
+    if (useComposer) {
+      composerTarget = new THREE.WebGLRenderTarget(width, height, {
+        type: THREE.HalfFloatType,
+        samples: 4,
+      });
+      composer = new EffectComposer(renderer, composerTarget);
+      composer.addPass(new RenderPass(scene, camera));
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
+        0.19,
+        0.42,
+        0.88,
+      );
+      outputPass = new OutputPass();
+      composer.addPass(bloomPass);
+      // Subtle cool twilight edge vignette ONLY (zero radial pixel blur so the 3D keepsake card stays razor-sharp!)
+      grade = new ShaderPass({
+        uniforms: { tDiffuse: { value: null } },
+        vertexShader: 'varying vec2 uv0; void main(){uv0=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        fragmentShader: `uniform sampler2D tDiffuse; varying vec2 uv0;
+        void main(){
+          vec2 v = uv0 - 0.5;
+          float edge = smoothstep(0.36, 0.74, length(v));
+          vec3 c = texture2D(tDiffuse, uv0).rgb;
+          gl_FragColor = vec4(c * mix(vec3(1.0), vec3(0.92, 0.95, 0.99), edge), 1.0);
+        }`,
+      });
+      composer.addPass(grade);
+      composer.addPass(outputPass);
+    }
 
     const requestShadowBake = () => {
       if (!lifetime.signal.aborted) {
@@ -204,9 +218,8 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       lifetime.signal,
       () => {
         if (lifetime.signal.aborted) return;
-        // Pre-warm shaders & upload VBO/IBO buffers silently so jProgress > 0.42 has ZERO mid-flight hitch!
+        // Pre-warm shaders & upload VBO/IBO buffers silently (bouquet.castShadow is false so ZERO shadow re-bake needed!)
         bouquetPrewarmFrames = 1;
-        requestShadowBake();
       },
       undefined,
       true,
@@ -399,12 +412,13 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       const h = host.clientHeight || window.innerHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 1.35 : 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 768 ? 2.0 : 1.75));
       renderer.setSize(w, h);
-      grade.uniforms.texel.value.set(1/w,1/h);
-      composer.setSize(w, h);
-      composer.setPixelRatio(renderer.getPixelRatio());
-      bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+      if (composer && bloomPass) {
+        composer.setSize(w, h);
+        composer.setPixelRatio(renderer.getPixelRatio());
+        bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+      }
     };
     window.addEventListener('resize', handleResize);
 
@@ -433,8 +447,10 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       }
       fog.density = THREE.MathUtils.lerp(0.020, 0.025, smoothLitRatio);
 
-      const bloomTarget = THREE.MathUtils.lerp(0.11, 0.20, isFinale ? 1 : smoothLitRatio);
-      bloomPass.strength = THREE.MathUtils.damp(bloomPass.strength, bloomTarget, 3, dt);
+      if (bloomPass) {
+        const bloomTarget = THREE.MathUtils.lerp(0.11, 0.20, isFinale ? 1 : smoothLitRatio);
+        bloomPass.strength = THREE.MathUtils.damp(bloomPass.strength, bloomTarget, 3, dt);
+      }
 
       // Update butterfly first so cameraRig can softly track its live world position!
       const jProgress = cameraRig.getJourneyProgress();
@@ -457,7 +473,8 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       bouquet.update(elapsed, dt, smoothLitRatio);
       particles.update(elapsed, dt, smoothLitRatio, isFinale);
 
-      composer.render();
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
     };
     animate();
 
@@ -501,10 +518,11 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       });
       scene.environment = null;
       envRenderTarget.dispose();
-      grade.dispose();
-      bloomPass.dispose();
-      outputPass.dispose();
-      composer.dispose();
+      grade?.dispose();
+      bloomPass?.dispose();
+      outputPass?.dispose();
+      composer?.dispose();
+      composerTarget?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === host) {
         host.removeChild(renderer.domElement);

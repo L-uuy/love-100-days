@@ -316,6 +316,8 @@ function buildMonetSkyDome(fogColor: THREE.Color) {
         }
         sky=mix(uFogColor,sky,smoothstep(.015,.07,up));
         gl_FragColor = vec4(sky, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -380,6 +382,8 @@ function buildMonetWaterPond(rng: () => number) {
         col+=vec3(.39,.54,.72)*pow(max(dot(R,normalize(vec3(.38,.29,-.88))),0.),64.)*(.8+.2*ripple);
         float edgeAlpha = (1.0-smoothstep(0.78,1.0,r)) * 0.90;
         gl_FragColor = vec4(col, edgeAlpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -996,7 +1000,7 @@ export function buildMonetGarden(
   tuft.setIndex(indices);
   const grassMat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.96});
   injectBotanicalWind(grassMat,windTime,.035,.025,false,true);
-  const grass=new THREE.InstancedMesh(tuft,grassMat,isCompact?2200:3200);
+  const grass=new THREE.InstancedMesh(tuft,grassMat,isCompact?1450:3200);
   grass.receiveShadow = true;
   for(let i=0;i<grass.count;){
     const radius=22*Math.pow(rng(),.73), angle=rng()*Math.PI*2;
