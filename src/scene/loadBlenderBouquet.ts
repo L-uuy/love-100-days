@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createOptimizedGLTFLoader } from './gltfLoader';
+import { loadGLTFWithRetry } from './gltfLoader';
 import type { BouquetHandle, FlowerAnchor, FlowerId } from '../types';
 
 const FLOWER_META: Record<
@@ -125,9 +125,9 @@ export function buildBlenderBouquet(
   const startLoading = () => {
     if (loadStarted || signal?.aborted) return;
     loadStarted = true;
-    const loader = createOptimizedGLTFLoader();
-    loader.load(
+    loadGLTFWithRetry(
       url,
+      signal,
       (gltf) => {
         if (signal?.aborted) return;
         const sceneObj = gltf.scene;

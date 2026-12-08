@@ -15,11 +15,15 @@ export const App: React.FC = () => {
   const [revealBanner, setRevealBanner] = useState(false);
   const [loadProgress, setLoadProgress] = useState(0);
   const [sceneReady, setSceneReady] = useState(false);
+  const [bouquetReady, setBouquetReady] = useState(false);
   const [keepsakeFlipped, setKeepsakeFlipped] = useState(false);
 
   const handleLoadProgress = useCallback((progress: number, ready: boolean) => {
     setLoadProgress(progress);
     if (ready) setSceneReady(true);
+  }, []);
+  const handleBouquetReady = useCallback(() => {
+    setBouquetReady(true);
   }, []);
 
   const controllerRef = useRef<ConservatoryController | null>(null);
@@ -198,6 +202,7 @@ export const App: React.FC = () => {
         onHoverChange={setHoveredId}
         onSelectInteractive={handleSelectInteractive}
         onLoadProgress={handleLoadProgress}
+        onBouquetReady={handleBouquetReady}
         onKeepsakeFlipChange={setKeepsakeFlipped}
       />
 
@@ -265,11 +270,13 @@ export const App: React.FC = () => {
       {/* Act 3: Brief poetic reveal whisper the moment the hidden bouquet appears in the sunbeams */}
       <div
         className={`reveal-banner ${
-          revealBanner && stage === 'inside' && !hoverLabel && !propToast ? 'visible' : ''
+          stage === 'inside' && !hoverLabel && !propToast && (revealBanner || !bouquetReady)
+            ? 'visible'
+            : ''
         }`}
-        aria-hidden={!(revealBanner && stage === 'inside' && !hoverLabel && !propToast)}
+        aria-hidden={!(stage === 'inside' && !hoverLabel && !propToast && (revealBanner || !bouquetReady))}
       >
-        “{COUPLE_CONFIG.revealWhisper}”
+        {!bouquetReady ? '花束正在月光中缓缓绽放…' : `“${COUPLE_CONFIG.revealWhisper}”`}
       </div>
 
       {/* Subtle hover blossom / butterfly / prop label or prop toast floating at top */}

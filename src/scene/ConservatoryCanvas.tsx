@@ -37,6 +37,7 @@ interface ConservatoryCanvasProps {
   onHoverChange: (id: InteractiveId | null) => void;
   onSelectInteractive: (id: InteractiveId) => void;
   onLoadProgress?: (progress: number, ready: boolean) => void;
+  onBouquetReady?: () => void;
   onKeepsakeFlipChange?: (flipped: boolean) => void;
 }
 
@@ -51,6 +52,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
   onHoverChange,
   onSelectInteractive,
   onLoadProgress,
+  onBouquetReady,
   onKeepsakeFlipChange,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -65,6 +67,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     onHoverChange,
     onSelectInteractive,
     onLoadProgress,
+    onBouquetReady,
     onKeepsakeFlipChange,
   });
 
@@ -77,6 +80,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     onHoverChange,
     onSelectInteractive,
     onLoadProgress,
+    onBouquetReady,
     onKeepsakeFlipChange,
   };
 
@@ -220,15 +224,17 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         if (lifetime.signal.aborted) return;
         // Pre-warm shaders & upload VBO/IBO buffers silently (bouquet.castShadow is false so ZERO shadow re-bake needed!)
         bouquetPrewarmFrames = 1;
+        callbacksRef.current.onBouquetReady?.();
       },
       undefined,
       true,
     );
     triggerBouquetLoad = () => bouquet.startLoading?.();
-    // Fallback timer: begin streaming bouquet quietly after 2.6s even if an entrance model is still finishing
+    // Short 550ms head-start for the 3 tiny entrance models, then start streaming bouquet.opt.glb
+    // so it arrives BEFORE the user finishes walking the 5.6s garden path!
     const bouquetFallbackTimer = window.setTimeout(() => {
       if (!lifetime.signal.aborted) bouquet.startLoading?.();
-    }, 2600);
+    }, 550);
     if (reportedReady) bouquet.startLoading?.();
     bouquet.root.position.set(0, 0.95, 0);
     bouquet.root.traverse((object) => {

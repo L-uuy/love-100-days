@@ -1,7 +1,7 @@
 import { sanctuaryCastings } from './nightSanctuary';
 import { createSoftGlowTexture } from './buildParticles';
 import * as THREE from 'three';
-import { createOptimizedGLTFLoader } from './gltfLoader';
+import { bakeMeshWorldGeometry, loadGLTFWithRetry } from './gltfLoader';
 import type { ConservatoryHandle, PropId } from '../types';
 
 // Deterministic PRNG so the Monet garden drifts, trees & stone placement stay art-directed every load
@@ -924,10 +924,12 @@ export function buildMonetGarden(
   // =========================================================================
   const isCompact = window.innerWidth < 768;
   const dummy = new THREE.Object3D();
-  createOptimizedGLTFLoader().load(
+  loadGLTFWithRetry(
     './models/night_trees.opt.glb',
+    signal,
     ({scene}) => {
       if (signal.aborted) return;
+      scene.updateMatrixWorld(true);
       const patchedMats = new Set<THREE.Material>();
       for (const [kind, sites] of Object.entries(treeSites)) {
         const tree = scene.getObjectByName('tree__'+kind);
@@ -937,7 +939,8 @@ export function buildMonetGarden(
           tree.material.envMapIntensity = 0.78;
           injectBotanicalWind(tree.material, windTime, .055, 1.15, false, true, 5.2);
         }
-        const batch = new THREE.InstancedMesh(tree.geometry, tree.material, sites.length);
+        const bakedGeo = bakeMeshWorldGeometry(tree);
+        const batch = new THREE.InstancedMesh(bakedGeo, tree.material, sites.length);
         batch.name = tree.name;
         sites.forEach(([x,z,scale],i) => {
           dummy.position.set(x,getTerrainHeight(x,z)-(kind === 'distant_canopy' ? .34 : .07),z);
@@ -1191,11 +1194,12 @@ export function buildMonetGarden(
     const a=.68+i*.45;
     addPlant('wisteria_drape',Math.sin(a)*pavRadius,Math.cos(a)*pavRadius,.67,colH-.09);
   }
-  const floraLoader = createOptimizedGLTFLoader();
-  floraLoader.load(
+  loadGLTFWithRetry(
     './models/garden_flora.opt.glb',
+    signal,
     (gltf) => {
       if(signal.aborted) return;
+      gltf.scene.updateMatrixWorld(true);
       const speciesMeshes = new Map<string, THREE.Mesh>();
       gltf.scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -1254,7 +1258,7 @@ export function buildMonetGarden(
         const src = speciesMeshes.get(speciesKey);
         if (!src || list.length === 0) continue;
 
-        const geo = src.geometry.clone();
+        const geo = bakeMeshWorldGeometry(src);
         const mat = speciesKey === 'wisteria_drape' ? hangingGardenMat : uprightGardenMat;
         const inst = new THREE.InstancedMesh(geo, mat, list.length);
         inst.name = `Instanced_${speciesKey}`;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createOptimizedGLTFLoader } from './gltfLoader';
+import { bakeMeshWorldGeometry, loadGLTFWithRetry } from './gltfLoader';
 
 export function twilightEnvironment(renderer: THREE.WebGLRenderer) {
   const studio = new THREE.Scene();
@@ -44,8 +44,9 @@ export function sanctuaryCastings(root: THREE.Group) {
     onLoaded?: () => void,
     onProgress?: (ratio: number) => void,
   ) {
-    createOptimizedGLTFLoader().load(
+    loadGLTFWithRetry(
       './models/night_sanctuary.opt.glb',
+      signal,
       ({scene}) => {
         if (signal.aborted) return;
         scene.updateMatrixWorld(true);
@@ -56,9 +57,10 @@ export function sanctuaryCastings(root: THREE.Group) {
         for (const [name,list] of matrices) {
           scene.getObjectByName('sanctuary__'+name)?.traverse(obj => {
             if (!(obj instanceof THREE.Mesh)) return;
-            const batch = new THREE.InstancedMesh(obj.geometry,obj.material,list.length);
+            const bakedGeo = bakeMeshWorldGeometry(obj);
+            const batch = new THREE.InstancedMesh(bakedGeo, obj.material, list.length);
             batch.name = name+' '+obj.name;
-            list.forEach((m,i)=>batch.setMatrixAt(i,m.clone().multiply(obj.matrixWorld)));
+            list.forEach((m,i)=>batch.setMatrixAt(i,m));
             batch.instanceMatrix.needsUpdate = true;
             batch.computeBoundingSphere();
             batch.castShadow = name !== 'stepping_stone';
@@ -81,7 +83,7 @@ export function sanctuaryCastings(root: THREE.Group) {
       },
       (evt) => {
         if (signal.aborted) return;
-        const total = evt.total || 1222000;
+        const total = evt.total || 1224380;
         onProgress?.(Math.min(0.99, evt.loaded / total));
       },
       () => {
