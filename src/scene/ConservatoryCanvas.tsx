@@ -37,6 +37,7 @@ interface ConservatoryCanvasProps {
   onHoverChange: (id: InteractiveId | null) => void;
   onSelectInteractive: (id: InteractiveId) => void;
   onLoadProgress?: (progress: number, ready: boolean) => void;
+  onEntranceError: () => void;
   onBouquetReady?: () => void;
   onKeepsakeFlipChange?: (flipped: boolean) => void;
 }
@@ -52,6 +53,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
   onHoverChange,
   onSelectInteractive,
   onLoadProgress,
+  onEntranceError,
   onBouquetReady,
   onKeepsakeFlipChange,
 }) => {
@@ -67,6 +69,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     onHoverChange,
     onSelectInteractive,
     onLoadProgress,
+    onEntranceError,
     onBouquetReady,
     onKeepsakeFlipChange,
   });
@@ -80,6 +83,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     onHoverChange,
     onSelectInteractive,
     onLoadProgress,
+    onEntranceError,
     onBouquetReady,
     onKeepsakeFlipChange,
   };
@@ -174,12 +178,15 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       }
     };
 
-    // The bouquet streams independently of the three assets required at the gate.
-    const entranceWeights = { sanctuary: 1.22, flora: isCompact ? 0.27 : 0.52, trees: isCompact ? 0.24 : 0.39 };
+    // On phones only the arch/path and flower beds block entry.
+    const entranceWeights = isCompact
+      ? { sanctuary: 214856, flora: 265532, trees: 0 }
+      : { sanctuary: 1224380, flora: 519168, trees: 387120 };
     const assetState = { sanctuary: 0, flora: 0, trees: 0 };
     const entranceTotal = entranceWeights.sanctuary + entranceWeights.flora + entranceWeights.trees;
     let lastReportedPct = -1;
     let reportedReady = false;
+    let entranceAttached = false;
     let bouquetLoaded = false;
     let memoriesPreloaded = false;
     const preloadMemories = () => {
@@ -188,37 +195,35 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
       keepsake.preloadMemories(MEMORIES);
     };
     const reportAsset = (key: keyof typeof assetState, ratio: number) => {
-      if (lifetime.signal.aborted) return;
+      if (lifetime.signal.aborted || reportedReady) return;
       assetState[key] = Math.max(assetState[key], Math.min(1, ratio));
       const weighted =
         (assetState.sanctuary * entranceWeights.sanctuary +
           assetState.flora * entranceWeights.flora +
           assetState.trees * entranceWeights.trees) /
         entranceTotal;
-      const pct = Math.min(100, Math.round(weighted * 100));
-      const ready =
+      const pct = Math.round(weighted * 95);
+      entranceAttached =
         assetState.sanctuary >= 1 &&
         assetState.flora >= 1 &&
-        assetState.trees >= 1;
-      if (pct !== lastReportedPct || (ready && !reportedReady)) {
+        (isCompact || assetState.trees >= 1);
+      if (pct !== lastReportedPct) {
         lastReportedPct = pct;
-        reportedReady = ready;
-        callbacksRef.current.onLoadProgress?.(weighted, ready);
-        if (ready) preloadMemories();
+        callbacksRef.current.onLoadProgress?.(pct / 100, false);
       }
     };
 
     // === Monet Secret Garden + Luminous Guiding Petal Flock + Hero Blender Bouquet + Particles ===
     let bouquetPrewarmFrames = 0;
-    const garden = buildMonetGarden(lifetime.signal, fog.color, isCompact, requestShadowBake, reportAsset);
+    const garden = buildMonetGarden(lifetime.signal, fog.color, isCompact, requestShadowBake, reportAsset, key => {
+      if (entranceWeights[key] > 0) callbacksRef.current.onEntranceError();
+    });
     const butterfly = buildGuidingButterfly();
     const keepsake = buildMemoryKeepsake(renderer.capabilities.getMaxAnisotropy());
     scene.add(keepsake.root);
     void document.fonts?.ready.then(() => {
       if (!lifetime.signal.aborted) keepsake.refreshFonts();
     });
-    // Mobile loads ultra-light ~1MB gzipped bouquet.mobile.glb immediately at t=0 so the bouquet
-    // is ALREADY waiting on the table before the 5.6s garden walk reaches the reveal bend!
     const bouquetUrl = isCompact ? './models/bouquet.mobile.glb' : './models/bouquet.opt.glb';
     const bouquet = buildBlenderBouquet(
       bouquetUrl,
@@ -232,7 +237,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
         callbacksRef.current.onBouquetReady?.();
       },
       undefined,
-      false,
+      isCompact,
     );
     bouquet.root.position.set(0, 0.95, 0);
     bouquet.root.traverse((object) => {
@@ -254,7 +259,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     let cameraRig: ReturnType<typeof createCameraRig>;
 
     const doEnterConservatory = () => {
-      if (stageRef.current !== 'outside') return;
+      if (!reportedReady || stageRef.current !== 'outside') return;
       bouquet.startLoading?.();
       audio.unlock();
       audio.playDoorEnter();
@@ -443,6 +448,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
+      if (!entranceAttached) return;
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
 
@@ -489,6 +495,15 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
 
       if (composer) composer.render();
       else renderer.render(scene, camera);
+      if (entranceAttached && !reportedReady) {
+        reportedReady = true;
+        callbacksRef.current.onLoadProgress?.(1, true);
+        if (isCompact) {
+          bouquet.startLoading?.();
+          garden.loadPavilion();
+        }
+        preloadMemories();
+      }
     };
     animate();
 

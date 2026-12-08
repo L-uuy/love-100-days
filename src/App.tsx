@@ -15,6 +15,7 @@ export const App: React.FC = () => {
   const [revealBanner, setRevealBanner] = useState(false);
   const [loadProgress, setLoadProgress] = useState(0);
   const [sceneReady, setSceneReady] = useState(false);
+  const [entranceFailed, setEntranceFailed] = useState(false);
   const [bouquetReady, setBouquetReady] = useState(false);
   const [keepsakeFlipped, setKeepsakeFlipped] = useState(false);
 
@@ -202,6 +203,7 @@ export const App: React.FC = () => {
         onHoverChange={setHoveredId}
         onSelectInteractive={handleSelectInteractive}
         onLoadProgress={handleLoadProgress}
+        onEntranceError={() => setEntranceFailed(true)}
         onBouquetReady={handleBouquetReady}
         onKeepsakeFlipChange={setKeepsakeFlipped}
       />
@@ -216,9 +218,10 @@ export const App: React.FC = () => {
               style={{ width: `${Math.max(6, Math.round(loadProgress * 100))}%` }}
             />
           </div>
-          <div className="scene-loader-sub">
-            正在点亮月光花径… {Math.round(loadProgress * 100)}%
+          <div className="scene-loader-sub" role="status">
+            {entranceFailed ? '花径加载中断了' : loadProgress >= 0.8 ? '正在布置花径…' : '正在点亮月光花径…'}
           </div>
+          {entranceFailed && <button className="ghost-action" onClick={() => window.location.reload()}>重新加载</button>}
         </div>
       </div>
 
@@ -250,8 +253,8 @@ export const App: React.FC = () => {
         <h1 className="outside-title">{COUPLE_CONFIG.conservatoryTitle}</h1>
         <button
           className="outside-cta"
-          disabled={stage !== 'outside'}
-          tabIndex={stage === 'outside' ? 0 : -1}
+          disabled={!sceneReady || stage !== 'outside'}
+          tabIndex={sceneReady && stage === 'outside' ? 0 : -1}
           onClick={() => controllerRef.current?.enterConservatory()}
         >
           ✦ {COUPLE_CONFIG.outsidePrompt}

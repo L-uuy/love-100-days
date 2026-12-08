@@ -202,26 +202,29 @@ function createMedallionFloorTexture(): THREE.CanvasTexture {
 }
 
 // Seamless moss pores and clover stippling. Wrap each mark across the tile boundary.
-function mossTextures(rng: () => number) {
+function mossTextures(rng: () => number, compact: boolean) {
+  const size = compact ? 256 : 512;
   const surfaces = ['#d4dcd6', '#bababa'].map(base => {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 512;
+    canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = base;
-    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillRect(0, 0, size, size);
     return ctx;
   });
   for (let i = 0; i < 18500; i++) {
-    const x = rng()*512, y = rng()*512, a = rng()*Math.PI;
+    const x = rng()*size, y = rng()*size, a = rng()*Math.PI;
     const broad = i < 320;
     const radius = broad ? 4+rng()*8 : .45+rng()*1.8;
     const bright = rng() > .45;
+    // Keep the same random sequence for placement of the rest of the garden.
+    if (compact && i % 4 !== 0) continue;
     surfaces.forEach((ctx, layer) => {
       ctx.fillStyle = layer ? (bright ? '#dedede' : '#838383') : (bright ? '#f0f3df' : '#829989');
       ctx.globalAlpha = broad ? .16 : .48;
-      for (const dx of [0, x < 256 ? 512 : -512]) {
-        for (const dy of [0, y < 256 ? 512 : -512]) {
-          if (x+dx < -radius || y+dy < -radius || x+dx > 512+radius || y+dy > 512+radius) continue;
+      for (const dx of [0, x < size / 2 ? size : -size]) {
+        for (const dy of [0, y < size / 2 ? size : -size]) {
+          if (x+dx < -radius || y+dy < -radius || x+dx > size+radius || y+dy > size+radius) continue;
           ctx.beginPath();
           ctx.ellipse(x+dx,y+dy,radius,radius*.54,a,0,2*Math.PI);
           ctx.fill();
@@ -588,7 +591,8 @@ export function buildMonetGarden(
   isCompact: boolean,
   onAssetsUpdated?: () => void,
   onAssetProgress?: (assetKey: 'sanctuary' | 'trees' | 'flora', ratio: number) => void,
-): ConservatoryHandle {
+  onAssetFailed?: (assetKey: 'sanctuary' | 'trees' | 'flora') => void,
+): ConservatoryHandle & { loadPavilion(): void } {
   const root = new THREE.Group();
   root.name = 'MonetSecretGarden';
 
@@ -683,7 +687,7 @@ export function buildMonetGarden(
   terrainGeo.computeVertexNormals();
 
   const terrainMat = new THREE.MeshStandardMaterial({
-    ...mossTextures(rng),
+    ...mossTextures(rng, isCompact),
     emissive: 0x040d0c,
     vertexColors: true,
     roughness: 0.95,
@@ -922,10 +926,11 @@ export function buildMonetGarden(
   place('pedestal',0,0,0);
 
   castings.load(
-    {},
+    isCompact ? './models/gate.mobile.glb' : './models/night_sanctuary.opt.glb',
     signal,
     onAssetsUpdated,
     (ratio) => onAssetProgress?.('sanctuary', ratio),
+    () => onAssetFailed?.('sanctuary'),
   );
 
   root.add(shadowify(pavilion, true, true));
@@ -968,11 +973,10 @@ export function buildMonetGarden(
     },
     (evt) => {
       if (signal.aborted) return;
-      const total = evt.total || 388000;
-      onAssetProgress?.('trees', Math.min(0.99, evt.loaded / total));
+      if (evt.total) onAssetProgress?.('trees', 0.85 * Math.min(1, evt.loaded / evt.total));
     },
     () => {
-      if (!signal.aborted) onAssetProgress?.('trees', 1);
+      if (!signal.aborted) onAssetFailed?.('trees');
     },
   );
 
@@ -1305,11 +1309,10 @@ export function buildMonetGarden(
     },
     (evt) => {
       if (signal.aborted) return;
-      const total = evt.total || 520000;
-      onAssetProgress?.('flora', Math.min(0.99, evt.loaded / total));
+      if (evt.total) onAssetProgress?.('flora', 0.85 * Math.min(1, evt.loaded / evt.total));
     },
     (err) => {
-      if (!signal.aborted) onAssetProgress?.('flora', 1);
+      if (!signal.aborted) onAssetFailed?.('flora');
       console.error('[MonetGarden] Failed to load garden_flora.glb:', err);
     },
   );
@@ -1368,6 +1371,9 @@ export function buildMonetGarden(
   return {
     root,
     doorHitMeshes: [archHit],
+    loadPavilion() {
+      if (isCompact) castings.load('./models/pavilion.mobile.glb', signal, onAssetsUpdated);
+    },
     propHitMeshes: [],
     setDoorOpen(_progress: number) {
       // Open floral garden archway

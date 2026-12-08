@@ -39,21 +39,18 @@ export function sanctuaryCastings(root: THREE.Group) {
   }
   const glass: THREE.MeshStandardMaterial[] = [];
   function load(
-    props: Record<string, THREE.Group>,
+    url: string,
     signal: AbortSignal,
     onLoaded?: () => void,
     onProgress?: (ratio: number) => void,
+    onFail?: (err: unknown) => void,
   ) {
     loadGLTFWithRetry(
-      './models/night_sanctuary.opt.glb',
+      url,
       signal,
       ({scene}) => {
         if (signal.aborted) return;
         scene.updateMatrixWorld(true);
-        for (const [name,parent] of Object.entries(props)) {
-          const piece=scene.getObjectByName("sanctuary__"+name);
-          if(piece) parent.add(piece);
-        }
         for (const [name,list] of matrices) {
           scene.getObjectByName('sanctuary__'+name)?.traverse(obj => {
             if (!(obj instanceof THREE.Mesh)) return;
@@ -83,12 +80,9 @@ export function sanctuaryCastings(root: THREE.Group) {
       },
       (evt) => {
         if (signal.aborted) return;
-        const total = evt.total || 1224380;
-        onProgress?.(Math.min(0.99, evt.loaded / total));
+        if (evt.total) onProgress?.(0.85 * Math.min(1, evt.loaded / evt.total));
       },
-      () => {
-        if (!signal.aborted) onProgress?.(1);
-      },
+      onFail,
     );
   }
   return {place,load,glass};

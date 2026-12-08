@@ -52,10 +52,53 @@ export function bakeMeshWorldGeometry(mesh: THREE.Mesh): THREE.BufferGeometry {
   return geo;
 }
 
-/**
- * Loads a GLB with automatic retry & exponential backoff so transient mobile 5G drops
- * never dismiss the loading veil with missing architecture, flora, trees, or bouquet.
- */
+// These GLBs are self-contained. Track transfer progress independently of
+// parsing, and bound both a stalled connection and a stalled decoder.
+function requestGLB(url: string, signal?: AbortSignal, onProgress?: (evt: ProgressEvent) => void): Promise<GLTF> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let timer = 0;
+    let settled = false;
+    const cleanUp = () => {
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    };
+    const fail = (reason: unknown) => {
+      if (settled) return;
+      cleanUp();
+      xhr.abort();
+      reject(reason);
+    };
+    const abort = () => fail(new DOMException('Scene closed', 'AbortError'));
+    const armTimeout = (ms: number) => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => fail(new Error('Timed out loading ' + url)), ms);
+    };
+    if (signal?.aborted) { abort(); return; }
+    signal?.addEventListener('abort', abort, { once: true });
+    xhr.open('GET', url);
+    xhr.responseType = 'arraybuffer';
+    xhr.onprogress = (evt) => {
+      armTimeout(15000);
+      onProgress?.(evt);
+    };
+    xhr.onerror = () => fail(new Error('Network error loading ' + url));
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status >= 300) { fail(new Error('HTTP ' + xhr.status + ' loading ' + url)); return; }
+      armTimeout(20000);
+      const directory = new URL('.', new URL(url, document.baseURI)).href;
+      void createOptimizedGLTFLoader().parseAsync(xhr.response, directory).then(gltf => {
+        if (settled) return;
+        cleanUp();
+        resolve(gltf);
+      }, fail);
+    };
+    armTimeout(15000);
+    xhr.send();
+  });
+}
+
 export function loadGLTFWithRetry(
   url: string,
   signal: AbortSignal | undefined,
@@ -64,32 +107,25 @@ export function loadGLTFWithRetry(
   onFail?: (err: unknown) => void,
   maxAttempts = 3,
 ): void {
-  let attempt = 0;
-  const run = () => {
+  const run = async (attempt: number) => {
     if (signal?.aborted) return;
-    attempt++;
-    const loader = createOptimizedGLTFLoader();
-    const targetUrl = attempt === 1 ? url : `${url}${url.includes('?') ? '&' : '?'}r=${attempt}`;
-    loader.load(
-      targetUrl,
-      (gltf) => {
-        if (!signal?.aborted) onLoad(gltf);
-      },
-      (evt) => {
-        if (!signal?.aborted) onProgress?.(evt);
-      },
-      (err) => {
-        if (signal?.aborted) return;
-        if (attempt < maxAttempts) {
-          const delay = attempt * 700;
-          console.warn(`[GLTF] Retry ${attempt}/${maxAttempts - 1} for ${url} in ${delay}ms`, err);
-          window.setTimeout(run, delay);
-        } else {
-          console.error(`[GLTF] Failed after ${maxAttempts} attempts: ${url}`, err);
-          onFail?.(err);
-        }
-      },
-    );
+    const target = attempt === 1 ? url : url + (url.includes('?') ? '&' : '?') + 'r=' + attempt;
+    let gltf: GLTF;
+    try {
+      gltf = await requestGLB(target, signal, onProgress);
+    } catch (error) {
+      if (signal?.aborted) return;
+      if (attempt < maxAttempts) window.setTimeout(() => void run(attempt + 1), attempt * 700);
+      else {
+        console.error('[GLTF] Could not load', url, error);
+        onFail?.(error);
+      }
+      return;
+    }
+    if (!signal?.aborted) {
+      try { onLoad(gltf); }
+      catch (error) { console.error('[GLTF] Could not prepare', url, error); onFail?.(error); }
+    }
   };
-  run();
+  void run(1);
 }
