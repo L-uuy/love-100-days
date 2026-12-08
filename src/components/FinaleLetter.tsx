@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { COUPLE_CONFIG } from '../data/memories';
+import { currentPhoto, loadPhoto } from '../scene/memoryPhotos';
 
 interface FinaleLetterProps {
   open: boolean;
@@ -11,6 +12,23 @@ interface FinaleLetterProps {
  */
 export const FinaleLetter: React.FC<FinaleLetterProps> = ({ open, onClose }) => {
   const letterRef = useRef<HTMLElement | null>(null);
+  const photoFrame = useRef<HTMLDivElement>(null);
+  const photoUrl = COUPLE_CONFIG.finalePhoto;
+
+  useLayoutEffect(() => {
+    const frame = photoFrame.current;
+    if (!open || !photoUrl || !frame) return;
+    let mounted = true;
+    const showPhoto = (image: HTMLImageElement | null) => {
+      if (!mounted || !image || image === frame.firstChild) return;
+      image.alt = '生日那天，你捧着我送的花';
+      frame.replaceChildren(image);
+    };
+    // Mount the same decoded image used by the birthday card before paint.
+    showPhoto(currentPhoto(photoUrl));
+    void loadPhoto(photoUrl).then(showPhoto);
+    return () => { mounted = false; };
+  }, [open, photoUrl]);
 
   useEffect(() => {
     if (open) {
@@ -46,7 +64,7 @@ export const FinaleLetter: React.FC<FinaleLetterProps> = ({ open, onClose }) => 
         <div className={COUPLE_CONFIG.finalePhoto ? 'finale-body-grid' : 'finale-body-single'}>
           {COUPLE_CONFIG.finalePhoto && (
             <div className="finale-photo-wrap">
-              <img src={COUPLE_CONFIG.finalePhoto} crossOrigin="anonymous" alt="百日纪念" />
+              <div ref={photoFrame} className="finale-photo-frame" />
               <span className="finale-photo-note">{COUPLE_CONFIG.startDate}</span>
             </div>
           )}

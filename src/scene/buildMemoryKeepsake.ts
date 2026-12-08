@@ -6,7 +6,7 @@ export interface MemoryKeepsakeHandle {
   root: THREE.Group;
   hitMeshes: THREE.Object3D[];
   openMemory(memory: MemoryItem, flowerWorldPos: THREE.Vector3): void;
-  preloadMemories(memories: MemoryItem[]): void;
+  preloadMemories(memories: MemoryItem[], finalePhoto?: string): void;
   dismiss(): void;
   toggleFlip(): boolean;
   isFlipped(): boolean;
@@ -1609,10 +1609,9 @@ export function buildMemoryKeepsake(maxAnisotropy = 4): MemoryKeepsakeHandle {
     root,
     hitMeshes: [hitMesh],
 
-    preloadMemories(memories) {
-      const urls = [...new Set(memories.flatMap(memory =>
-        [memory.photo, memory.secondaryPhoto].filter((url): url is string => Boolean(url))
-      ))];
+    preloadMemories(memories, finalePhoto) {
+      const photos = [finalePhoto, ...memories.flatMap(memory => [memory.photo, memory.secondaryPhoto])];
+      const urls = [...new Set(photos.filter((url): url is string => Boolean(url)))];
       let next = 0;
       const worker = async () => {
         while (!disposed && next < urls.length) await loadPhoto(urls[next++]);

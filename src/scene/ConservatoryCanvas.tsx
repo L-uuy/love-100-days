@@ -14,7 +14,7 @@ import { buildParticles } from './buildParticles';
 import { createCameraRig } from '../engine/cameraRig';
 import { createInteractionController } from '../engine/interaction';
 import { createConservatoryAudio } from '../engine/audio';
-import { MEMORIES, MEMORY_MAP } from '../data/memories';
+import { COUPLE_CONFIG, MEMORIES, MEMORY_MAP } from '../data/memories';
 import type { FlowerId, InteractiveId, SceneStage } from '../types';
 
 export interface ConservatoryController {
@@ -192,7 +192,7 @@ export const ConservatoryCanvas: React.FC<ConservatoryCanvasProps> = ({
     const preloadMemories = () => {
       if (!reportedReady || !bouquetLoaded || memoriesPreloaded || lifetime.signal.aborted) return;
       memoriesPreloaded = true;
-      keepsake.preloadMemories(MEMORIES);
+      keepsake.preloadMemories(MEMORIES, COUPLE_CONFIG.finalePhoto);
     };
     const reportAsset = (key: keyof typeof assetState, ratio: number) => {
       if (lifetime.signal.aborted || reportedReady) return;
